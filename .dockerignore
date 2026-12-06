@@ -1,0 +1,14 @@
+**/node_modules
+**/.next
+**/.env
+**/.env.*
+!.env.example
+**/test-results
+**/playwright-report
+**/coverage
+apps/web/src/generated
+.git
+.github
+.vercel
+docs
+*.md

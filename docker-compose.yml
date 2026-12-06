@@ -1,0 +1,51 @@
+# Self-hosted stack: PostgreSQL + migrations + web app.
+# Usage (see docs/DEPLOYMENT_VPS.md):
+#   cp .env.example .env   # fill in real values
+#   docker compose up -d --build
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-makam}
+      POSTGRES_USER: ${POSTGRES_USER:-makam}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    # Not published to the host by default. Uncomment for local debugging only.
+    # ports:
+    #   - "127.0.0.1:5432:5432"
+
+  migrate:
+    build:
+      context: .
+      target: migrate
+    environment:
+      DIRECT_URL: postgresql://${POSTGRES_USER:-makam}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-makam}
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
+  web:
+    build:
+      context: .
+      target: runner
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-makam}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-makam}
+      AUTH_SECRET: ${AUTH_SECRET:-}
+      NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL:-http://localhost:3000}
+    ports:
+      - "${WEB_PORT:-3000}:3000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+volumes:
+  pgdata:
