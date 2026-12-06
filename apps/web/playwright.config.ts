@@ -13,6 +13,8 @@ export default defineConfig({
   projects: [
     { name: "chromium", use: { ...devices["Desktop Chrome"] } },
     { name: "mobile", use: { ...devices["Pixel 7"] } },
+    // Safari engine; CI installs it and sets E2E_WEBKIT=1.
+    ...(process.env.E2E_WEBKIT === "1" ? [{ name: "webkit", use: { ...devices["Desktop Safari"] } }] : []),
   ],
   webServer: process.env.E2E_BASE_URL
     ? undefined

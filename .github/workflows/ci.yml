@@ -68,11 +68,12 @@ jobs:
       - name: Production build
         run: npm run build
 
-      - name: Install Playwright browser
+      - name: Install Playwright browsers
         working-directory: apps/web
-        run: npx playwright install --with-deps chromium
+        run: npx playwright install --with-deps chromium webkit
 
       - name: End-to-end tests
         env:
           E2E_EXPECT_DATABASE: "1"
+          E2E_WEBKIT: "1"
         run: npm run test:e2e
