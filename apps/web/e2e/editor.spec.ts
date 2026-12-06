@@ -1,0 +1,88 @@
+import { expect, test } from "@playwright/test";
+
+// The editor needs a database; CI runs these with E2E_EXPECT_DATABASE=1.
+test.skip(process.env.E2E_EXPECT_DATABASE !== "1", "requires a database");
+
+test("create a project, place a module, edit, undo, snap, save and reload", async ({ page, request }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+
+  await page.goto("/projects");
+  await page.getByLabel("Название").fill("E2E кухня");
+  await page.getByTestId("create-project-submit").click();
+  await expect(page).toHaveURL(/\/projects\/[^/]+$/);
+  const id = page.url().split("/").pop()!;
+
+  const canvas = page.getByTestId("plan-canvas");
+  await expect(canvas.locator("canvas").first()).toBeVisible();
+  await expect(page.getByTestId("save-status")).toHaveText("Сохранено");
+
+  // New modules are placed along the first wall, back to the wall, side by side.
+  await page.getByTestId("add-base-600").click();
+  await expect(page.getByTestId("prop-width")).toHaveValue("600");
+  await expect(page.getByTestId("prop-y")).toHaveValue("280");
+  await expect(page.getByTestId("save-status")).toHaveText("Есть несохранённые изменения");
+
+  // Edit the width, then undo and redo it.
+  await page.getByTestId("prop-width").fill("800");
+  await page.getByTestId("prop-width").press("Enter");
+  await expect(page.getByTestId("prop-width")).toHaveValue("800");
+  await page.locator("body").click({ position: { x: 1, y: 1 } });
+  await page.keyboard.press("Control+z");
+  await expect(page.getByTestId("prop-width")).toHaveValue("600");
+  await page.keyboard.press("Control+Shift+z");
+  await expect(page.getByTestId("prop-width")).toHaveValue("800");
+
+  // Screen position of a plan point (mm) after the initial "fit" of the 3000 × 2500 room.
+  const box = (await canvas.boundingBox())!;
+  const scale = Math.min((box.width - 120) / 3200, (box.height - 120) / 2700);
+  const screen = (x: number, y: number) => ({
+    x: box.x + box.width / 2 + (x - 1500) * scale,
+    y: box.y + box.height / 2 + (y - 1250) * scale,
+  });
+  async function drag(from: { x: number; y: number }, to: { x: number; y: number }) {
+    const a = screen(from.x, from.y);
+    const b = screen(to.x, to.y);
+    await page.mouse.move(a.x, a.y);
+    await page.mouse.down();
+    await page.mouse.move((a.x + b.x) / 2, (a.y + b.y) / 2, { steps: 5 });
+    await page.mouse.move(b.x, b.y, { steps: 10 });
+    await page.mouse.up();
+  }
+
+  // The 800 mm module is centred at (400, 280). Pull it into the room…
+  await drag({ x: 400, y: 280 }, { x: 1500, y: 1250 });
+  await expect(page.getByTestId("prop-y")).not.toHaveValue("280");
+  // …and back near the top wall: it snaps flush to it (centre y = depth / 2).
+  await drag({ x: 1500, y: 1250 }, { x: 1520, y: 300 });
+  await expect(page.getByTestId("prop-y")).toHaveValue("280");
+  await expect(page.getByTestId("prop-rotation")).toHaveValue("0");
+  await expect(page.getByTestId("issues-none")).toBeVisible();
+
+  await page.keyboard.press("Control+s");
+  await expect(page.getByTestId("save-status")).toHaveText("Сохранено");
+
+  await page.reload();
+  await expect(canvas.locator("canvas").first()).toBeVisible();
+  await page.locator("body").click({ position: { x: 1, y: 1 } });
+  await page.keyboard.press("Control+a");
+  await expect(page.getByTestId("prop-width")).toHaveValue("800");
+  await expect(page.getByTestId("prop-y")).toHaveValue("280");
+
+  expect(errors).toEqual([]);
+  expect((await request.delete(`/api/projects/${id}`)).status()).toBe(204);
+});
+
+test("a stale save is refused instead of overwriting newer work", async ({ request }) => {
+  const created = await request.post("/api/projects", {
+    data: { name: "E2E конфликт", template: { type: "rectangle", width: 3000, depth: 2500 } },
+  });
+  expect(created.status()).toBe(201);
+  const { project } = await created.json();
+  const { project: full } = await (await request.get(`/api/projects/${project.id}`)).json();
+  const save = (base: string) =>
+    request.put(`/api/projects/${project.id}`, { data: { document: full.document, baseUpdatedAt: base } });
+  expect((await save(full.updatedAt)).status()).toBe(200);
+  expect((await save(full.updatedAt)).status()).toBe(409);
+  expect((await request.delete(`/api/projects/${project.id}`)).status()).toBe(204);
+});

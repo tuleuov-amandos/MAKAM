@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { getDb } from "@/lib/db";
@@ -13,7 +14,7 @@ const stages = [
   { id: 5, title: "Экспорт и SaaS", text: "PDF, Excel, CSV, PNG, JSON; компании, пользователи, роли." },
 ];
 
-const CURRENT_STAGE = 0;
+const CURRENT_STAGE = 1;
 
 const dbLabels: Record<DatabaseStatus, { text: string; tone: string }> = {
   ok: { text: "подключена", tone: "bg-success" },
@@ -49,10 +50,18 @@ export default function Home() {
       </p>
 
       <div className="mt-8 rounded-lg border bg-card p-4 text-sm text-card-foreground">
-        <p className="font-medium">Идёт разработка — Этап {CURRENT_STAGE}: инфраструктура.</p>
+        <p className="font-medium">Идёт разработка — Этап {CURRENT_STAGE}: 2D-редактор.</p>
         <p className="mt-1 text-muted-foreground">
-          Редактор ещё не доступен. Эта страница подтверждает, что приложение собрано и развёрнуто.
+          Доступна планировка помещения и размещение габаритных модулей. Каталог шкафов, 3D и расчёт — в
+          следующих этапах.
         </p>
+        <Link
+          href="/projects"
+          className="mt-3 inline-flex h-9 items-center rounded-md bg-primary px-3 text-sm font-medium text-primary-foreground hover:bg-primary/90"
+          data-testid="open-projects"
+        >
+          Открыть проекты
+        </Link>
         <p className="mt-3 text-muted-foreground">
           <Suspense
             fallback={

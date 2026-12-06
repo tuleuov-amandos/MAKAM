@@ -1,0 +1,347 @@
+"use client";
+
+import {
+  addItems,
+  addOpening,
+  boundsOf,
+  findFreePlacement,
+  ITEM_PRESETS,
+  itemFromPreset,
+  pointInPolygon,
+  polygonArea,
+  removeOpening,
+  reorderItems,
+  setRoom,
+  setWallLength,
+  updateItem,
+  updateOpening,
+  wallsOf,
+  type Issue,
+  type Opening,
+  type OpeningKind,
+  type PlacedItem,
+  type ProjectDocument,
+  type ViewSettings,
+} from "@makam/domain";
+import { useStore } from "zustand";
+import { Button } from "@/components/ui/button";
+import { NumberField, Section, TextField, Toggle, tryChange } from "./fields";
+import type { EditorStore } from "./store";
+
+const KIND_LABEL: Record<PlacedItem["kind"], string> = {
+  base: "Нижний",
+  wall: "Верхний",
+  tall: "Пенал",
+  appliance: "Техника",
+  panel: "Панель",
+};
+
+const OPENING_LABEL: Record<OpeningKind, string> = { window: "Окно", door: "Дверь", utility: "Точка подключения" };
+
+/** Default sizes for new openings; the user adjusts them to the measured room. */
+const OPENING_DEFAULTS: Record<OpeningKind, Pick<Opening, "width" | "elevation" | "height"> & { label?: string }> = {
+  window: { width: 1200, elevation: 850, height: 1400 },
+  door: { width: 800, elevation: 0, height: 2100 },
+  utility: { width: 100, elevation: 500, height: 100, label: "Вода" },
+};
+
+/** A free spot for a new item: the room centre if it is inside the room, else near the first wall. */
+function placementPoint(doc: ProjectDocument) {
+  const b = boundsOf(doc.room.vertices);
+  const c = { x: (b.minX + b.maxX) / 2, y: (b.minY + b.maxY) / 2 };
+  if (pointInPolygon(c, doc.room.vertices)) return c;
+  const w = wallsOf(doc.room)[0]!;
+  return { x: (w.start.x + w.end.x) / 2 + w.inwardNormal.x * 600, y: (w.start.y + w.end.y) / 2 + w.inwardNormal.y * 600 };
+}
+
+export function PalettePanel({ store, onMessage }: { store: EditorStore; onMessage: (m: string) => void }) {
+  const apply = useStore(store, (s) => s.apply);
+  const selection = useStore(store, (s) => s.selection);
+
+  function addPreset(presetId: string) {
+    const preset = ITEM_PRESETS.find((p) => p.id === presetId)!;
+    const doc = store.getState().doc;
+    const item = itemFromPreset(preset, placementPoint(doc));
+    const free = findFreePlacement(doc, item);
+    if (!free) onMessage("Свободного места у стен нет — модуль поставлен в центр, переместите его.");
+    const placed = free ?? item;
+    apply((d) => addItems(d, [placed]), { type: "items", ids: [placed.id] });
+  }
+
+  function addOpeningOfKind(kind: OpeningKind) {
+    const doc = store.getState().doc;
+    const wallIndex = selection.type === "wall" ? selection.index : 0;
+    const wall = wallsOf(doc.room)[wallIndex]!;
+    const d = OPENING_DEFAULTS[kind];
+    const width = Math.min(d.width, Math.floor(wall.length));
+    const offset = Math.max(0, Math.round((wall.length - width) / 2));
+    const problem = tryChange(() => {
+      let id = "";
+      apply((current) => {
+        const r = addOpening(current, { kind, wallIndex, offset, ...d, width });
+        id = r.id;
+        return r.doc;
+      });
+      store.getState().select({ type: "opening", id });
+    });
+    if (problem) onMessage(problem);
+    else if (selection.type !== "wall") onMessage(`${OPENING_LABEL[kind]} добавлено на стену 1. Выберите стену, чтобы добавить на неё.`);
+  }
+
+  return (
+    <>
+      <Section title="Модули">
+        <p className="text-xs text-muted-foreground">
+          Габаритные блоки для планировки. Конструкция шкафов и расчёт деталей появятся в следующих этапах.
+        </p>
+        <div className="grid gap-1.5">
+          {ITEM_PRESETS.map((p) => (
+            <Button
+              key={p.id}
+              variant="outline"
+              size="sm"
+              className="h-auto justify-between py-1.5"
+              onClick={() => addPreset(p.id)}
+              data-testid={`add-${p.id}`}
+            >
+              <span className="truncate">{p.name}</span>
+              <span className="text-muted-foreground tabular-nums">
+                {p.width}×{p.depth}
+              </span>
+            </Button>
+          ))}
+        </div>
+      </Section>
+      <Section title="Проёмы и точки">
+        <div className="grid gap-1.5">
+          {(Object.keys(OPENING_LABEL) as OpeningKind[]).map((kind) => (
+            <Button key={kind} variant="outline" size="sm" className="justify-start" onClick={() => addOpeningOfKind(kind)}>
+              {OPENING_LABEL[kind]}
+            </Button>
+          ))}
+        </div>
+      </Section>
+    </>
+  );
+}
+
+export function PropertiesPanel({ store }: { store: EditorStore }) {
+  const doc = useStore(store, (s) => s.doc);
+  const selection = useStore(store, (s) => s.selection);
+
+  if (selection.type === "items" && selection.ids.length === 1) {
+    const item = doc.items.find((i) => i.id === selection.ids[0]);
+    if (item) return <ItemProperties key={item.id} store={store} item={item} />;
+  }
+  if (selection.type === "items" && selection.ids.length > 1) {
+    return <MultiProperties store={store} count={selection.ids.length} />;
+  }
+  if (selection.type === "wall") return <WallProperties key={selection.index} store={store} index={selection.index} doc={doc} />;
+  if (selection.type === "opening") {
+    const opening = doc.room.openings.find((o) => o.id === selection.id);
+    if (opening) return <OpeningProperties key={opening.id} store={store} opening={opening} doc={doc} />;
+  }
+  return <RoomProperties store={store} doc={doc} />;
+}
+
+function ItemProperties({ store, item }: { store: EditorStore; item: PlacedItem }) {
+  const apply = store.getState().apply;
+  const set = (patch: Parameters<typeof updateItem>[2]) => tryChange(() => apply((d) => updateItem(d, item.id, patch)));
+  const int = (v: number) => (Number.isInteger(v) ? null : "Только целые миллиметры");
+  return (
+    <Section title={`${KIND_LABEL[item.kind]} модуль`}>
+      <TextField label="Название" value={item.name} onCommit={(name) => set({ name })} />
+      <div className="grid grid-cols-2 gap-2">
+        <NumberField label="Ширина" value={item.width} onCommit={(width) => int(width) ?? set({ width })} testId="prop-width" />
+        <NumberField label="Глубина" value={item.depth} onCommit={(depth) => int(depth) ?? set({ depth })} />
+        <NumberField label="Высота" value={item.height} onCommit={(height) => int(height) ?? set({ height })} />
+        <NumberField label="От пола" value={item.elevation} onCommit={(elevation) => int(elevation) ?? set({ elevation })} />
+        <NumberField label="X центра" value={item.x} onCommit={(x) => set({ x })} />
+        <NumberField label="Y центра" value={item.y} onCommit={(y) => set({ y })} testId="prop-y" />
+        <NumberField label="Поворот" value={item.rotation} suffix="°" onCommit={(rotation) => set({ rotation })} testId="prop-rotation" />
+      </div>
+      <SelectionActions store={store} />
+    </Section>
+  );
+}
+
+function MultiProperties({ store, count }: { store: EditorStore; count: number }) {
+  return (
+    <Section title={`Выбрано: ${count}`}>
+      <SelectionActions store={store} />
+    </Section>
+  );
+}
+
+function SelectionActions({ store }: { store: EditorStore }) {
+  const s = store.getState();
+  const ids = s.selection.type === "items" ? s.selection.ids : [];
+  return (
+    <div className="grid grid-cols-2 gap-1.5">
+      <Button variant="outline" size="sm" onClick={() => s.rotateSelection(-90)} title="Shift+R">
+        ⟲ 90°
+      </Button>
+      <Button variant="outline" size="sm" onClick={() => s.rotateSelection(90)} title="R">
+        ⟳ 90°
+      </Button>
+      <Button variant="outline" size="sm" onClick={() => s.apply((d) => reorderItems(d, ids, "front"))}>
+        На передний план
+      </Button>
+      <Button variant="outline" size="sm" onClick={() => s.apply((d) => reorderItems(d, ids, "back"))}>
+        На задний план
+      </Button>
+      <Button variant="outline" size="sm" onClick={() => s.duplicate()} title="Ctrl+D">
+        Дублировать
+      </Button>
+      <Button variant="destructive" size="sm" onClick={() => s.deleteSelection()} title="Delete" data-testid="delete-selection">
+        Удалить
+      </Button>
+    </div>
+  );
+}
+
+function WallProperties({ store, index, doc }: { store: EditorStore; index: number; doc: ProjectDocument }) {
+  const wall = wallsOf(doc.room)[index];
+  if (!wall) return null;
+  const apply = store.getState().apply;
+  return (
+    <Section title={`Стена ${index + 1}`}>
+      <NumberField
+        label="Длина (по внутренней поверхности)"
+        value={Math.round(wall.length)}
+        testId="wall-length"
+        onCommit={(v) => {
+          const room = setWallLength(doc.room, index, v);
+          if (!room) return "Такая длина сделает контур помещения некорректным";
+          apply((d) => ({ ...d, room }));
+          return null;
+        }}
+      />
+      <p className="text-xs text-muted-foreground">
+        Сдвигается конец стены вместе со следующей стеной. Углы можно перетаскивать на плане.
+      </p>
+    </Section>
+  );
+}
+
+function OpeningProperties({ store, opening, doc }: { store: EditorStore; opening: Opening; doc: ProjectDocument }) {
+  const apply = store.getState().apply;
+  const set = (patch: Partial<Omit<Opening, "id">>) => tryChange(() => apply((d) => updateOpening(d, opening.id, patch)));
+  const int = (v: number) => (Number.isInteger(v) ? null : "Только целые миллиметры");
+  const wallCount = doc.room.vertices.length;
+  return (
+    <Section title={OPENING_LABEL[opening.kind]}>
+      <div className="grid gap-1">
+        <label className="text-xs text-muted-foreground" htmlFor="opening-kind">
+          Тип
+        </label>
+        <select
+          id="opening-kind"
+          className="h-8 rounded-md border bg-card px-2 text-sm"
+          value={opening.kind}
+          onChange={(e) => set({ kind: e.target.value as OpeningKind })}
+        >
+          {(Object.keys(OPENING_LABEL) as OpeningKind[]).map((k) => (
+            <option key={k} value={k}>
+              {OPENING_LABEL[k]}
+            </option>
+          ))}
+        </select>
+      </div>
+      <TextField label="Подпись" value={opening.label ?? ""} onCommit={(label) => set({ label: label.trim() || undefined })} />
+      <div className="grid grid-cols-2 gap-2">
+        <NumberField
+          label="Стена"
+          suffix=""
+          value={opening.wallIndex + 1}
+          onCommit={(v) => (Number.isInteger(v) && v >= 1 && v <= wallCount ? set({ wallIndex: v - 1 }) : `От 1 до ${wallCount}`)}
+        />
+        <NumberField label="От начала стены" value={opening.offset} onCommit={(offset) => int(offset) ?? set({ offset })} />
+        <NumberField label="Ширина" value={opening.width} onCommit={(width) => int(width) ?? set({ width })} />
+        <NumberField label="От пола" value={opening.elevation} onCommit={(elevation) => int(elevation) ?? set({ elevation })} />
+        <NumberField label="Высота" value={opening.height} onCommit={(height) => int(height) ?? set({ height })} />
+      </div>
+      <Button
+        variant="destructive"
+        size="sm"
+        onClick={() => apply((d) => removeOpening(d, opening.id), { type: "none" })}
+      >
+        Удалить
+      </Button>
+    </Section>
+  );
+}
+
+function RoomProperties({ store, doc }: { store: EditorStore; doc: ProjectDocument }) {
+  const apply = store.getState().apply;
+  const { room, view } = doc;
+  const perimeter = wallsOf(room).reduce((s, w) => s + w.length, 0);
+  const setView = (patch: Partial<ViewSettings>) => apply((d) => ({ ...d, view: { ...d.view, ...patch } }));
+  const int = (v: number) => (Number.isInteger(v) && v > 0 ? null : "Целое число миллиметров больше 0");
+  return (
+    <>
+      <Section title="Помещение">
+        <dl className="grid grid-cols-2 gap-1 text-sm">
+          <dt className="text-muted-foreground">Площадь</dt>
+          <dd className="tabular-nums">{(polygonArea(room.vertices) / 1e6).toFixed(2)} м²</dd>
+          <dt className="text-muted-foreground">Периметр</dt>
+          <dd className="tabular-nums">{Math.round(perimeter)} мм</dd>
+          <dt className="text-muted-foreground">Стен</dt>
+          <dd className="tabular-nums">{room.vertices.length}</dd>
+        </dl>
+        <div className="grid grid-cols-2 gap-2">
+          <NumberField
+            label="Толщина стен"
+            value={room.wallThickness}
+            onCommit={(wallThickness) => int(wallThickness) ?? tryChange(() => apply((d) => setRoom(d, { ...d.room, wallThickness })))}
+          />
+          <NumberField
+            label="Высота потолка"
+            value={room.height}
+            onCommit={(height) => int(height) ?? tryChange(() => apply((d) => setRoom(d, { ...d.room, height })))}
+          />
+        </div>
+        <p className="text-xs text-muted-foreground">Выберите стену на плане, чтобы изменить её длину.</p>
+      </Section>
+      <Section title="Сетка и привязки">
+        <NumberField
+          label="Шаг сетки"
+          value={view.gridSize}
+          onCommit={(gridSize) =>
+            Number.isInteger(gridSize) && gridSize >= 1 && gridSize <= 1000 ? (setView({ gridSize }), null) : "От 1 до 1000 мм"
+          }
+        />
+        <Toggle label="Показывать сетку" checked={view.showGrid} onChange={(showGrid) => setView({ showGrid })} />
+        <Toggle label="Привязка к сетке" checked={view.snapToGrid} onChange={(snapToGrid) => setView({ snapToGrid })} />
+        <Toggle label="Привязка к стенам" checked={view.snapToWalls} onChange={(snapToWalls) => setView({ snapToWalls })} />
+        <Toggle label="Привязка к модулям" checked={view.snapToObjects} onChange={(snapToObjects) => setView({ snapToObjects })} />
+      </Section>
+    </>
+  );
+}
+
+export function IssuesPanel({ issues, store }: { issues: Issue[]; store: EditorStore }) {
+  return (
+    <Section title={`Проверка${issues.length ? ` (${issues.length})` : ""}`}>
+      {issues.length === 0 ? (
+        <p className="text-sm text-success" data-testid="issues-none">
+          Пересечений и ошибок не найдено
+        </p>
+      ) : (
+        <ul className="grid gap-1.5" data-testid="issues">
+          {issues.map((issue, i) => (
+            <li key={i}>
+              <button
+                type="button"
+                className="w-full rounded-md px-2 py-1 text-left text-sm hover:bg-secondary"
+                onClick={() => issue.itemIds.length > 0 && store.getState().select({ type: "items", ids: issue.itemIds })}
+              >
+                <span className={issue.severity === "error" ? "text-destructive" : "text-warning"}>●</span> {issue.message}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Section>
+  );
+}

@@ -1,0 +1,286 @@
+"use client";
+
+import { boundsOf, migrateProjectDocument, moveItems, outerOutline, validateProject, type ProjectDocument } from "@makam/domain";
+import dynamic from "next/dynamic";
+import Link from "next/link";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useStore } from "zustand";
+import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
+import { IssuesPanel, PalettePanel, PropertiesPanel } from "./panels";
+import { clampScale, fitViewport, type Viewport } from "./viewport";
+import { createEditorStore, selectedItemIds } from "./store";
+import { VersionsPanel } from "./versions-panel";
+
+// Konva needs the browser canvas: render the plan on the client only.
+const PlanCanvas = dynamic(() => import("./plan-canvas"), {
+  ssr: false,
+  loading: () => <p className="p-4 text-sm text-muted-foreground">Загрузка плана…</p>,
+});
+
+export interface EditorProject {
+  id: string;
+  name: string;
+  updatedAt: string;
+  document: ProjectDocument;
+}
+
+type SaveState = { kind: "idle" } | { kind: "saving" } | { kind: "error"; message: string };
+
+const ARROW_STEP = 10;
+const ARROW_STEP_LARGE = 100;
+
+function isTyping(target: EventTarget | null) {
+  return target instanceof HTMLElement && (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName));
+}
+
+export function Editor({ project }: { project: EditorProject }) {
+  const [store] = useState(() => createEditorStore(project.document));
+  const doc = useStore(store, (s) => s.doc);
+  const dirty = useStore(store, (s) => s.doc !== s.savedDoc);
+  const canUndo = useStore(store, (s) => s.past.length > 0);
+  const canRedo = useStore(store, (s) => s.future.length > 0);
+
+  const baseUpdatedAt = useRef(project.updatedAt);
+  const [saveState, setSaveState] = useState<SaveState>({ kind: "idle" });
+  const [message, setMessage] = useState<string | null>(null);
+  const [viewport, setViewport] = useState<Viewport>({ scale: 0.2, x: 40, y: 40 });
+  const [size, setSize] = useState({ width: 0, height: 0 });
+  const [spacePressed, setSpacePressed] = useState(false);
+  const fitted = useRef(false);
+
+  const issues = useMemo(() => validateProject(doc), [doc]);
+  const problemIds = useMemo(
+    () => new Set(issues.filter((i) => i.code !== "blocks_opening").flatMap((i) => i.itemIds)),
+    [issues],
+  );
+
+  const fit = useCallback(() => {
+    if (size.width === 0) return;
+    setViewport(fitViewport(boundsOf(outerOutline(store.getState().doc.room)), size.width, size.height));
+  }, [size, store]);
+
+  useEffect(() => {
+    if (!fitted.current && size.width > 0) {
+      fitted.current = true;
+      fit();
+    }
+  }, [size, fit]);
+
+  const zoomBy = useCallback(
+    (factor: number) => {
+      setViewport((v) => {
+        const scale = clampScale(v.scale * factor);
+        const cx = size.width / 2;
+        const cy = size.height / 2;
+        return { scale, x: cx - ((cx - v.x) / v.scale) * scale, y: cy - ((cy - v.y) / v.scale) * scale };
+      });
+    },
+    [size],
+  );
+
+  const save = useCallback(async (): Promise<boolean> => {
+    const current = store.getState().doc;
+    setSaveState({ kind: "saving" });
+    try {
+      const res = await fetch(`/api/projects/${project.id}`, {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ document: current, baseUpdatedAt: baseUpdatedAt.current }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setSaveState({ kind: "error", message: body.error ?? `Ошибка сохранения (${res.status})` });
+        return false;
+      }
+      baseUpdatedAt.current = body.project.updatedAt;
+      store.getState().markSaved(current);
+      setSaveState({ kind: "idle" });
+      return true;
+    } catch {
+      setSaveState({ kind: "error", message: "Нет связи с сервером. Изменения не сохранены." });
+      return false;
+    }
+  }, [project.id, store]);
+
+  // Keyboard shortcuts.
+  useEffect(() => {
+    function onKeyDown(e: KeyboardEvent) {
+      const mod = e.ctrlKey || e.metaKey;
+      const key = e.key.toLowerCase();
+      if (mod && key === "s") {
+        e.preventDefault();
+        void save();
+        return;
+      }
+      if (isTyping(e.target)) return;
+      const s = store.getState();
+      const ids = selectedItemIds(s.selection);
+      if (e.code === "Space") {
+        e.preventDefault();
+        setSpacePressed(true);
+        return;
+      }
+      if (mod && key === "z") {
+        e.preventDefault();
+        if (e.shiftKey) s.redo();
+        else s.undo();
+      } else if (mod && key === "y") {
+        e.preventDefault();
+        s.redo();
+      } else if (mod && key === "c") {
+        s.copy();
+      } else if (mod && key === "v") {
+        s.paste();
+      } else if (mod && key === "d") {
+        e.preventDefault();
+        s.duplicate();
+      } else if (mod && key === "a") {
+        e.preventDefault();
+        s.select({ type: "items", ids: s.doc.items.map((i) => i.id) });
+      } else if (key === "delete" || key === "backspace") {
+        e.preventDefault();
+        s.deleteSelection();
+      } else if (key === "escape") {
+        s.select({ type: "none" });
+      } else if (key === "r" && !mod) {
+        s.rotateSelection(e.shiftKey ? -90 : 90);
+      } else if (key.startsWith("arrow") && ids.length > 0) {
+        e.preventDefault();
+        const step = e.shiftKey ? ARROW_STEP_LARGE : ARROW_STEP;
+        const dx = key === "arrowleft" ? -step : key === "arrowright" ? step : 0;
+        const dy = key === "arrowup" ? -step : key === "arrowdown" ? step : 0;
+        s.apply((d) => moveItems(d, ids, dx, dy));
+      }
+    }
+    function onKeyUp(e: KeyboardEvent) {
+      if (e.code === "Space") setSpacePressed(false);
+    }
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("keyup", onKeyUp);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("keyup", onKeyUp);
+    };
+  }, [store, save]);
+
+  // Warn before leaving with unsaved changes.
+  useEffect(() => {
+    if (!dirty) return;
+    const onBeforeUnload = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, [dirty]);
+
+  useEffect(() => {
+    if (!message) return;
+    const t = setTimeout(() => setMessage(null), 5000);
+    return () => clearTimeout(t);
+  }, [message]);
+
+  const status =
+    saveState.kind === "saving"
+      ? "Сохранение…"
+      : saveState.kind === "error"
+        ? saveState.message
+        : dirty
+          ? "Есть несохранённые изменения"
+          : "Сохранено";
+
+  return (
+    <div className="flex h-dvh flex-col overflow-hidden bg-background">
+      <header className="flex flex-wrap items-center gap-2 border-b px-3 py-2">
+        <Link href="/projects" className="text-sm text-muted-foreground hover:text-foreground">
+          ← Проекты
+        </Link>
+        <h1 className="max-w-[16rem] truncate font-semibold" title={project.name}>
+          {project.name}
+        </h1>
+        <span
+          className={cn("text-xs", saveState.kind === "error" ? "text-destructive" : "text-muted-foreground")}
+          data-testid="save-status"
+        >
+          {status}
+        </span>
+        <div className="ml-auto flex flex-wrap items-center gap-1">
+          <Button variant="ghost" size="sm" onClick={() => store.getState().undo()} disabled={!canUndo} title="Ctrl+Z">
+            Отменить
+          </Button>
+          <Button variant="ghost" size="sm" onClick={() => store.getState().redo()} disabled={!canRedo} title="Ctrl+Shift+Z">
+            Повторить
+          </Button>
+          <span className="mx-1 h-5 w-px bg-border" />
+          <Button variant="ghost" size="icon" onClick={() => zoomBy(1 / 1.25)} title="Уменьшить" aria-label="Уменьшить">
+            −
+          </Button>
+          <span className="w-12 text-center text-xs tabular-nums text-muted-foreground" title="Масштаб, пикселей на метр">
+            {Math.round(viewport.scale * 1000)}
+          </span>
+          <Button variant="ghost" size="icon" onClick={() => zoomBy(1.25)} title="Увеличить" aria-label="Увеличить">
+            +
+          </Button>
+          <Button variant="ghost" size="sm" onClick={fit}>
+            Вписать
+          </Button>
+          <span className="mx-1 h-5 w-px bg-border" />
+          <Button size="sm" onClick={() => void save()} disabled={saveState.kind === "saving"} title="Ctrl+S" data-testid="save">
+            Сохранить
+          </Button>
+        </div>
+      </header>
+
+      <div className="flex min-h-0 flex-1 flex-col md:flex-row">
+        <aside className="order-2 max-h-56 overflow-y-auto border-t md:order-1 md:max-h-none md:w-60 md:border-t-0 md:border-r">
+          <PalettePanel store={store} onMessage={setMessage} />
+          <Section2Help />
+        </aside>
+        <main className="relative order-1 min-h-[50vh] flex-1 overflow-hidden md:order-2 md:min-h-0">
+          <PlanCanvas
+            store={store}
+            viewport={viewport}
+            onViewportChange={setViewport}
+            onSizeChange={setSize}
+            problemIds={problemIds}
+            spacePressed={spacePressed}
+          />
+          {message && (
+            <div className="absolute top-3 left-1/2 -translate-x-1/2 rounded-md border bg-card px-3 py-2 text-sm shadow" role="status">
+              {message}
+            </div>
+          )}
+        </main>
+        <aside className="order-3 overflow-y-auto border-t md:w-72 md:border-t-0 md:border-l">
+          <PropertiesPanel store={store} />
+          <IssuesPanel issues={issues} store={store} />
+          <VersionsPanel
+            projectId={project.id}
+            dirty={dirty}
+            save={save}
+            onRestored={(p) => {
+              baseUpdatedAt.current = p.updatedAt;
+              store.getState().reset(migrateProjectDocument(p.document));
+              setMessage("Версия восстановлена");
+            }}
+          />
+        </aside>
+      </div>
+    </div>
+  );
+}
+
+function Section2Help() {
+  return (
+    <details className="p-4 text-xs text-muted-foreground">
+      <summary className="cursor-pointer font-semibold tracking-wider uppercase">Управление</summary>
+      <ul className="mt-2 grid gap-1">
+        <li>Колесо — масштаб, Пробел/средняя кнопка + перетаскивание — сдвиг плана</li>
+        <li>Рамка мышью, Shift+клик — выбор нескольких</li>
+        <li>R / Shift+R — поворот на 90°</li>
+        <li>Стрелки — сдвиг на 10 мм (Shift — 100 мм)</li>
+        <li>Ctrl+C / Ctrl+V / Ctrl+D — копировать, вставить, дублировать</li>
+        <li>Ctrl+Z / Ctrl+Shift+Z — отменить, повторить</li>
+        <li>Delete — удалить, Esc — снять выбор, Ctrl+S — сохранить</li>
+      </ul>
+    </details>
+  );
+}
