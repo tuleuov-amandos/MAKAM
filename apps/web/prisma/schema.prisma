@@ -1,0 +1,41 @@
+// MAKAM Kitchen Studio — database schema.
+// Conventions: all lengths in the project document are millimetres (integers),
+// all money values are KZT. See docs/ARCHITECTURE.md.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+/// A kitchen design project. The full design (room, cabinets, settings) is stored
+/// as a versioned JSON document; `documentSchemaVersion` tells which document
+/// format the JSON follows so it can be migrated when the format changes.
+model Project {
+  id                    String           @id @default(cuid())
+  name                  String
+  documentSchemaVersion Int
+  document              Json
+  createdAt             DateTime         @default(now())
+  updatedAt             DateTime         @updatedAt
+  versions              ProjectVersion[]
+
+  @@index([updatedAt])
+}
+
+/// An immutable snapshot of a project's document, used for version history and rollback.
+model ProjectVersion {
+  id                    String   @id @default(cuid())
+  projectId             String
+  project               Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  versionNumber         Int
+  label                 String?
+  documentSchemaVersion Int
+  document              Json
+  createdAt             DateTime @default(now())
+
+  @@unique([projectId, versionNumber])
+}
