@@ -6,6 +6,8 @@ const nextConfig: NextConfig = {
   // Self-contained server bundle for the Docker / VPS deployment (see Dockerfile).
   // Vercel ignores this setting and uses its own output format.
   output: "standalone",
+  // Workspace packages are shipped as TypeScript source.
+  transpilePackages: ["@makam/domain"],
   turbopack: {
     rules: {
       "*.css": {
