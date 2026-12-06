@@ -23,7 +23,9 @@ npm run db:migrate:dev -- --name <короткое_имя>
 
 ### Применение на окружениях (Preview, Production, VPS)
 
-Только `migrate deploy` через прямое подключение (`DIRECT_URL`):
+Только `migrate deploy` через прямое подключение (`DIRECT_URL`). На Vercel Preview это
+делается автоматически при сборке (`apps/web/scripts/preview-migrate.mjs`,
+см. `DEPLOYMENT_VERCEL.md`, п. 5); вручную:
 
 ```bash
 npm run db:migrate:deploy
