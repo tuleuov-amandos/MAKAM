@@ -1,8 +1,14 @@
 export type DatabaseStatus = "ok" | "not_configured" | "error";
+/** Whether the tables created by Prisma migrations exist. */
+export type SchemaStatus = "ok" | "missing" | "unknown";
+
+/** Tables every deployment needs. Update when a migration adds a required table. */
+export const REQUIRED_TABLES = ["Project", "ProjectVersion"] as const;
 
 export interface HealthReport {
   status: "ok" | "degraded";
   database: DatabaseStatus;
+  schema: SchemaStatus;
   /** Git commit the deployment was built from, when known. */
   commit: string | null;
   environment: string;
@@ -34,14 +40,33 @@ export async function checkDatabase(
   }
 }
 
+/**
+ * Checks that the migrated tables exist (e.g. migrations were applied to a new
+ * Neon database). Only meaningful when the database itself is reachable.
+ */
+export async function checkSchema(db: Pingable): Promise<SchemaStatus> {
+  try {
+    const rows = await db.$queryRaw<{ name: string; present: boolean }[]>`
+      SELECT t.name, to_regclass(format('public.%I', t.name)) IS NOT NULL AS present
+      FROM unnest(${[...REQUIRED_TABLES]}::text[]) AS t(name)`;
+    return rows.length === REQUIRED_TABLES.length && rows.every((r) => r.present)
+      ? "ok"
+      : "missing";
+  } catch {
+    return "unknown";
+  }
+}
+
 export function buildHealthReport(
   database: DatabaseStatus,
   env: Record<string, string | undefined>,
+  schema: SchemaStatus = "unknown",
 ): HealthReport {
   return {
     // A missing database is an expected state before it is connected, not a failure.
-    status: database === "error" ? "degraded" : "ok",
+    status: database === "error" || schema === "missing" ? "degraded" : "ok",
     database,
+    schema,
     commit: (env.VERCEL_GIT_COMMIT_SHA || env.GIT_COMMIT_SHA || "").slice(0, 7) || null,
     environment: env.VERCEL_ENV ?? env.NODE_ENV ?? "unknown",
   };

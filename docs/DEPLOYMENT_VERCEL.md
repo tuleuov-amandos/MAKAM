@@ -77,8 +77,9 @@ DIRECT_URL="<direct url preview>" npx prisma migrate deploy
 ## 6. Проверка Preview
 
 1. Открыть URL Preview → страница «Kitchen Studio».
-2. `GET <preview-url>/api/health` → `{"status":"ok","database":"ok", ...}`.
+2. `GET <preview-url>/api/health` → `{"status":"ok","database":"ok","schema":"ok", ...}`.
    До подключения Neon будет `"database":"not_configured"` — это ожидаемо.
+   `"schema":"missing"` (HTTP 503) значит, что база подключена, но миграции не применены (п. 5).
 3. E2E-тесты против Preview:
 
 ```bash

@@ -135,8 +135,13 @@ Prisma 8 на момент выбора находится в стадии relea
 
 ## 7. Наблюдаемость
 
-`GET /api/health` → `{ status, database, commit, environment }`. Используется Docker HEALTHCHECK,
-e2e-тестами и для ручной проверки Preview.
+`GET /api/health` → `{ status, database, schema, commit, environment }`:
+
+- `database` — `ok` / `not_configured` / `error` (пинг `SELECT 1`);
+- `schema` — `ok`, если в базе есть таблицы из миграций (`REQUIRED_TABLES` в `src/lib/health.ts`),
+  `missing`, если миграции не применены (ответ 503), `unknown`, если проверить нельзя.
+
+Используется Docker HEALTHCHECK, e2e-тестами и для проверки Preview без доступа к секретам.
 
 ## 8. Известные ограничения Этапа 0
 

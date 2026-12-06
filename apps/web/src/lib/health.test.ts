@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildHealthReport, checkDatabase, type Pingable } from "./health";
+import { buildHealthReport, checkDatabase, checkSchema, REQUIRED_TABLES, type Pingable } from "./health";
 
 const okDb: Pingable = { $queryRaw: async <T,>() => [{ "?column?": 1 }] as T };
 const failingDb: Pingable = {
@@ -33,9 +33,35 @@ describe("buildHealthReport", () => {
   });
   it("includes the short commit and Vercel environment", () => {
     const r = buildHealthReport("ok", { VERCEL_GIT_COMMIT_SHA: "abcdef1234567", VERCEL_ENV: "preview" });
-    expect(r).toEqual({ status: "ok", database: "ok", commit: "abcdef1", environment: "preview" });
+    expect(r).toEqual({
+      status: "ok",
+      database: "ok",
+      schema: "unknown",
+      commit: "abcdef1",
+      environment: "preview",
+    });
   });
   it("reports commit as null when the build arg is empty", () => {
     expect(buildHealthReport("ok", { GIT_COMMIT_SHA: "" }).commit).toBeNull();
+  });
+});
+
+const tablesDb = (present: Record<string, boolean>): Pingable => ({
+  $queryRaw: async <T,>() =>
+    REQUIRED_TABLES.map((name) => ({ name, present: present[name] ?? false })) as T,
+});
+
+describe("checkSchema", () => {
+  it("is ok when all required tables exist", async () => {
+    expect(await checkSchema(tablesDb({ Project: true, ProjectVersion: true }))).toBe("ok");
+  });
+  it("is missing when any table is absent (migrations not applied)", async () => {
+    expect(await checkSchema(tablesDb({ Project: true }))).toBe("missing");
+  });
+  it("is unknown when the query fails", async () => {
+    expect(await checkSchema(failingDb)).toBe("unknown");
+  });
+  it("makes the report degraded when tables are missing", () => {
+    expect(buildHealthReport("ok", {}, "missing").status).toBe("degraded");
   });
 });

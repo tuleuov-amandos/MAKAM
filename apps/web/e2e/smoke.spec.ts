@@ -22,5 +22,6 @@ test("health endpoint responds with JSON", async ({ request }) => {
   if (process.env.E2E_EXPECT_DATABASE === "1") {
     expect(res.status()).toBe(200);
     expect(body.database).toBe("ok");
+    expect(body.schema).toBe("ok");
   }
 });

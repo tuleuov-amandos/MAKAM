@@ -3,7 +3,7 @@
 Разработка идёт строго по этапам. Этап считается завершённым, только когда его функции проверены
 тестами и вручную на Vercel Preview и владелец проекта дал согласие.
 
-## Этап 0 — Инфраструктура ⏳ в работе
+## Этап 0 — Инфраструктура ✅ выполнен (ожидает одобрения владельца)
 
 - [x] Аудит репозитория (ветка `main`, один коммит с README; кода для сохранения нет)
 - [x] Архитектурный документ
@@ -15,11 +15,15 @@
 - [x] Dockerfile + docker-compose (проверено: сборка, миграции, health, backup/restore)
 - [x] GitHub Actions CI: lint, typecheck, unit, migrations, build, e2e
 - [x] Документация: Vercel, VPS, миграции, backup/restore
-- [ ] Доступ Claude на запись в GitHub (нужно действие владельца)
-- [ ] Ветка `develop` на GitHub
-- [ ] Проект Vercel, подключённый к репозиторию (Root Directory `apps/web`)
-- [ ] База Neon (Preview) и переменные окружения в Vercel
-- [ ] Работающий Vercel Preview
+- [x] Ветка `develop` на GitHub, CI зелёный
+- [x] Проект Vercel `makam`, подключённый к репозиторию (Root Directory `apps/web`)
+- [x] База Neon (Preview), переменные окружения в Vercel, миграции применены
+- [x] Работающий Vercel Preview: `/api/health` → `database: ok`
+- [x] `/api/health` проверяет наличие таблиц из миграций (`schema`)
+- [ ] Доступ Claude на запись в GitHub (сейчас код отправляется с компьютера владельца)
+
+Известно: до подключения проекта Vercel один раз собрал Production из `main` (только README).
+Защита `ignoreCommand` попадёт в `main` вместе со слиянием `develop`; до этого не пушить в `main`.
 
 ## Этап 1 — Основной редактор
 
