@@ -1,0 +1,78 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main, develop]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Lint, typecheck, unit tests, build, e2e
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: makam
+          POSTGRES_PASSWORD: makam
+          POSTGRES_DB: makam
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U makam -d makam"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      # Throwaway CI database only — not a real secret.
+      DATABASE_URL: postgresql://makam:makam@localhost:5432/makam?schema=public
+      DIRECT_URL: postgresql://makam:makam@localhost:5432/makam?schema=public
+      NEXT_TELEMETRY_DISABLED: "1"
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Apply migrations to CI database
+        run: npm run db:migrate:deploy
+
+      - name: Check schema and migrations are in sync
+        working-directory: apps/web
+        run: npx prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code
+
+      - name: Production build
+        run: npm run build
+
+      - name: Install Playwright browser
+        working-directory: apps/web
+        run: npx playwright install --with-deps chromium
+
+      - name: End-to-end tests
+        env:
+          E2E_EXPECT_DATABASE: "1"
+        run: npm run test:e2e
