@@ -5,6 +5,7 @@ import {
   lShapedRoom,
   moveRoomVertex,
   rectangleRoom,
+  setWallLength,
   uShapedRoom,
   validateRoom,
   wallsOf,
@@ -79,5 +80,25 @@ describe("moveRoomVertex", () => {
     const withDoor = { ...room, openings: [{ id: "d", kind: "door" as const, wallIndex: 0, offset: 2000, width: 900, elevation: 0, height: 2100 }] };
     const moved = moveRoomVertex(withDoor, 1, { x: 2500, y: 0 })!;
     expect(moved.openings[0]!.offset + moved.openings[0]!.width).toBeLessThanOrEqual(2500);
+  });
+});
+
+describe("setWallLength", () => {
+  it("stretches a rectangle: the opposite wall follows", () => {
+    const room = createRoom(rectangleRoom(3000, 2500));
+    const r = setWallLength(room, 0, 3600)!;
+    expect(wallsOf(r).map((w) => Math.round(w.length))).toEqual([3600, 2500, 3600, 2500]);
+  });
+  it("changes one leg of an L-shaped room", () => {
+    const room = createRoom(lShapedRoom(4000, 3000, 1500, 1000));
+    const r = setWallLength(room, 1, 2400)!; // right side, was 2000
+    expect(Math.round(wallsOf(r)[1]!.length)).toBe(2400);
+    expect(validateRoom(r)).toEqual([]);
+  });
+  it("refuses a length that breaks the outline or is not whole mm", () => {
+    const room = createRoom(lShapedRoom(4000, 3000, 1500, 1000));
+    expect(setWallLength(room, 1, 3000)).toBeNull(); // the step wall would get zero length
+    expect(setWallLength(room, 1, 3500)).not.toBeNull(); // a valid stepped outline
+    expect(setWallLength(room, 0, 1000.5)).toBeNull();
   });
 });

@@ -197,3 +197,26 @@ export function moveRoomVertex(room: Room, index: number, to: Point): Room | nul
   });
   return { ...next, openings };
 }
+
+/**
+ * Sets the length of wall `index` by moving the wall's end vertex along the
+ * wall direction; the next vertex moves by the same amount so the following
+ * wall keeps its direction (in an orthogonal room the opposite wall changes
+ * length accordingly, as on a real plan). Returns null if the result is invalid.
+ */
+export function setWallLength(room: Room, index: number, newLength: number): Room | null {
+  if (!Number.isInteger(newLength) || newLength <= 0) return null;
+  const walls = wallsOf(room);
+  const wall = walls[index];
+  if (!wall) return null;
+  const delta = newLength - wall.length;
+  const n = room.vertices.length;
+  const shift = { x: wall.direction.x * delta, y: wall.direction.y * delta };
+  const moved = new Set([(index + 1) % n, (index + 2) % n]);
+  const vertices = room.vertices.map((p, i) =>
+    moved.has(i) ? { x: Math.round(p.x + shift.x), y: Math.round(p.y + shift.y) } : p,
+  );
+  if (!isSimplePolygon(vertices)) return null;
+  const next = { ...room, vertices };
+  return validateRoom(next).length === 0 ? next : null;
+}
