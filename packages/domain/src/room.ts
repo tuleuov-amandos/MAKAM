@@ -2,6 +2,7 @@ import {
   EPSILON_MM,
   distance,
   isSimplePolygon,
+  dot,
   normalize,
   signedArea2,
   sub,
@@ -150,6 +151,23 @@ export function wallsOf(room: Pick<Room, "vertices">): Wall[] {
     const right = { x: direction.y, y: -direction.x };
     const inwardNormal = interiorOnLeft ? left : right;
     return { index, start, end, length: distance(start, end), direction, inwardNormal };
+  });
+}
+
+/**
+ * Outer outline of the walls: each inner vertex pushed outwards by the wall
+ * thickness with a mitred corner, so wall i is the quad
+ * [inner[i], inner[i+1], outer[i+1], outer[i]].
+ */
+export function outerOutline(room: Pick<Room, "vertices" | "wallThickness">): Point[] {
+  const walls = wallsOf(room);
+  const n = walls.length;
+  return room.vertices.map((v, i) => {
+    const n1 = walls[(i - 1 + n) % n]!.inwardNormal;
+    const n2 = walls[i]!.inwardNormal;
+    // Outward normals are the negated inward ones; mitre = t·(o1+o2)/(1+o1·o2).
+    const k = room.wallThickness / (1 + dot(n1, n2));
+    return { x: v.x - (n1.x + n2.x) * k, y: v.y - (n1.y + n2.y) * k };
   });
 }
 

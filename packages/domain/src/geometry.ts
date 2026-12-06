@@ -239,3 +239,24 @@ export function isSimplePolygon(polygon: readonly Point[]): boolean {
   }
   return true;
 }
+
+/**
+ * Distance from `origin` along the unit direction `dir` to the first edge of
+ * `polygon` that the ray hits (ignoring hits closer than EPSILON_MM), or null.
+ * Used for clearance dimensions from an item to the walls.
+ */
+export function rayToPolygon(origin: Point, dir: Point, polygon: readonly Point[]): number | null {
+  let best: number | null = null;
+  for (let i = 0; i < polygon.length; i++) {
+    const a = polygon[i]!;
+    const b = polygon[(i + 1) % polygon.length]!;
+    const e = sub(b, a);
+    const denom = cross(dir, e);
+    if (Math.abs(denom) < 1e-12) continue; // parallel
+    const ao = sub(a, origin);
+    const s = cross(ao, e) / denom;
+    const u = cross(ao, dir) / denom;
+    if (s > EPSILON_MM && u >= -1e-9 && u <= 1 + 1e-9 && (best === null || s < best)) best = s;
+  }
+  return best;
+}
