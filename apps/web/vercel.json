@@ -1,0 +1,4 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "ignoreCommand": "[ \"$VERCEL_ENV\" = \"production\" ] && echo 'Production deploys are disabled until approved (see docs/DEPLOYMENT_VERCEL.md)' && exit 0 || exit 1"
+}

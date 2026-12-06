@@ -1,0 +1,25 @@
+{
+  "name": "makam",
+  "private": true,
+  "description": "MAKAM Kitchen Studio — online kitchen furniture designer",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "npm run dev -w @makam/web",
+    "build": "npm run build -w @makam/web",
+    "start": "npm run start -w @makam/web",
+    "lint": "npm run lint --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "test:e2e": "npm run test:e2e -w @makam/web",
+    "db:generate": "npm run db:generate -w @makam/web",
+    "db:migrate:dev": "npm run db:migrate:dev -w @makam/web",
+    "db:migrate:deploy": "npm run db:migrate:deploy -w @makam/web",
+    "db:status": "npm run db:status -w @makam/web"
+  }
+}
