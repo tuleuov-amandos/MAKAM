@@ -293,7 +293,7 @@ function WallProperties({ store, index, doc }: { store: EditorStore; index: numb
         testId="wall-length"
         onCommit={(v) => {
           const room = setWallLength(doc.room, index, v);
-          if (!room) return "Такая длина сделает контур помещения некорректным";
+          if (!room) return WALL_LENGTH_ERROR;
           apply((d) => ({ ...d, room }));
           return null;
         }}
@@ -353,6 +353,59 @@ function OpeningProperties({ store, opening, doc }: { store: EditorStore; openin
   );
 }
 
+/** True for a 4-wall room whose walls are parallel to the axes. */
+function isAxisRectangle(vertices: ProjectDocument["room"]["vertices"]) {
+  return (
+    vertices.length === 4 &&
+    vertices.every((p, i) => {
+      const q = vertices[(i + 1) % 4]!;
+      return p.x === q.x || p.y === q.y;
+    })
+  );
+}
+
+const WALL_LENGTH_ERROR = "Нельзя: контур станет некорректным или проём не поместится на стене";
+
+/**
+ * Room size: width and depth for a rectangular room, otherwise the length of
+ * every wall. Changing a wall moves its end and the next wall with it.
+ */
+function RoomSizeFields({ store, doc }: { store: EditorStore; doc: ProjectDocument }) {
+  const apply = store.getState().apply;
+  const walls = wallsOf(doc.room);
+  const setLength = (index: number, v: number) => {
+    if (!Number.isInteger(v) || v <= 0) return "Целое число миллиметров больше 0";
+    const room = setWallLength(doc.room, index, v);
+    if (!room) return WALL_LENGTH_ERROR;
+    apply((d) => ({ ...d, room }));
+    return null;
+  };
+  const fields = isAxisRectangle(doc.room.vertices)
+    ? [
+        { index: 0, label: "Ширина" },
+        { index: 1, label: "Глубина" },
+      ]
+    : walls.map((w) => ({ index: w.index, label: `Стена ${w.index + 1}` }));
+  return (
+    <>
+      <div className="grid grid-cols-2 gap-2" data-testid="room-size">
+        {fields.map((f) => (
+          <NumberField
+            key={f.index}
+            label={f.label}
+            value={Math.round(walls[f.index]!.length)}
+            onCommit={(v) => setLength(f.index, v)}
+            testId={`room-wall-${f.index}`}
+          />
+        ))}
+      </div>
+      <p className="text-xs text-muted-foreground">
+        Внутренние размеры. Стену можно также выбрать на плане и перетащить её углы.
+      </p>
+    </>
+  );
+}
+
 function RoomProperties({ store, doc }: { store: EditorStore; doc: ProjectDocument }) {
   const apply = store.getState().apply;
   const { room, view } = doc;
@@ -382,7 +435,7 @@ function RoomProperties({ store, doc }: { store: EditorStore; doc: ProjectDocume
             onCommit={(height) => int(height) ?? tryChange(() => apply((d) => setRoom(d, { ...d.room, height })))}
           />
         </div>
-        <p className="text-xs text-muted-foreground">Выберите стену на плане, чтобы изменить её длину.</p>
+        <RoomSizeFields store={store} doc={doc} />
       </Section>
       <Section title="Отделка по умолчанию">
         <p className="text-xs text-muted-foreground">Цвет для 3D и согласования с клиентом. Шкаф может переопределить её в своих свойствах.</p>

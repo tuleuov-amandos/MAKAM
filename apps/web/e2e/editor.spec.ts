@@ -172,10 +172,16 @@ test("3D view shows the same project and selects cabinets by click", async ({ pa
 
   // Clicking empty space clears the selection; clicking the pantry selects it.
   const box = (await scene.boundingBox())!;
-  await page.mouse.click(box.x + 10, box.y + box.height - 10);
-  await expect(page.getByTestId("cabinet-fields")).toHaveCount(0);
-  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-  await expect(page.getByTestId("prop-front")).toHaveValue("door-left");
+  // The WebGL scene starts handling pointer events after its first frames;
+  // under load that can be later than the canvas appearing, so retry the click.
+  await expect(async () => {
+    await page.mouse.click(box.x + 10, box.y + box.height - 10);
+    await expect(page.getByTestId("cabinet-fields")).toHaveCount(0, { timeout: 1000 });
+  }).toPass();
+  await expect(async () => {
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    await expect(page.getByTestId("prop-front")).toHaveValue("door-left", { timeout: 1000 });
+  }).toPass();
   await expect(page.getByLabel("X центра")).toHaveValue("1500");
 
   // Both views side by side.
@@ -184,5 +190,37 @@ test("3D view shows the same project and selects cabinets by click", async ({ pa
   await expect(scene.locator("canvas")).toBeVisible();
 
   expect(errors).toEqual([]);
+  expect((await request.delete(`/api/projects/${id}`)).status()).toBe(204);
+});
+
+test("the room width and depth can be changed after creation", async ({ page, request }) => {
+  await page.goto("/projects");
+  await page.getByLabel("Название").fill("E2E размеры");
+  await page.getByTestId("create-project-submit").click();
+  await expect(page).toHaveURL(/\/projects\/[^/]+$/);
+  const id = page.url().split("/").pop()!;
+
+  const width = page.getByTestId("room-wall-0");
+  const depth = page.getByTestId("room-wall-1");
+  await expect(width).toHaveValue("3000");
+  await expect(depth).toHaveValue("2500");
+  await width.fill("3600");
+  await width.press("Enter");
+  await depth.fill("2800");
+  await depth.press("Enter");
+  await expect(width).toHaveValue("3600");
+  await expect(depth).toHaveValue("2800");
+
+  // An impossible size is refused with a message and nothing changes.
+  await width.fill("0");
+  await width.press("Enter");
+  await expect(page.getByTestId("room-size")).toContainText("больше 0");
+
+  await page.keyboard.press("Escape");
+  await page.getByTestId("save").click();
+  await expect(page.getByTestId("save-status")).toHaveText("Сохранено");
+  await page.reload();
+  await expect(page.getByTestId("room-wall-0")).toHaveValue("3600");
+  await expect(page.getByTestId("room-wall-1")).toHaveValue("2800");
   expect((await request.delete(`/api/projects/${id}`)).status()).toBe(204);
 });
