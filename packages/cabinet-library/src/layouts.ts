@@ -137,8 +137,9 @@ function facingWall(walls: readonly Wall[], back: Wall): Wall | undefined {
 
 /**
  * Adds a starting set of cabinets for the chosen layout to the document
- * (existing items are kept). Runs that meet in a corner do not overlap: the
- * side run starts after the depth of the back run.
+ * (existing items are kept). Where the back run meets a side run, a blind
+ * corner cabinet stands in the corner and the side run starts after the depth
+ * of the back run, so the runs do not overlap.
  */
 export function applyKitchenLayout(doc: ProjectDocument, layout: KitchenLayout): LayoutResult {
   if (layout === "none") return { doc, gaps: [] };
@@ -153,8 +154,6 @@ export function applyKitchenLayout(doc: ProjectDocument, layout: KitchenLayout):
   const fridge = type("fridge");
   const fridgeBlock = fridge.width;
 
-  // Side runs stop short of the shared corner by the depth of the back run's
-  // cabinets, so the two runs meet without overlapping.
   const useLeft = layout === "corner" || layout === "u";
   const useRight = layout === "u";
   const useFront = layout === "galley" && front !== undefined;
@@ -166,36 +165,66 @@ export function applyKitchenLayout(doc: ProjectDocument, layout: KitchenLayout):
   const items: PlacedItem[] = [];
   const gaps: LayoutResult["gaps"] = [];
 
-  const plan: { wall: Wall; from: number; to: number; lead: string[] }[] = [];
-  plan.push({
-    wall: back,
-    from: 0,
-    to: back.length - (fridgeAtEnd && fridgeWall === back ? fridgeBlock : 0),
-    lead: ["base-sink", "base-drawers"],
-  });
-  if (useLeft) plan.push({ wall: left, from: 0, to: left.length - base.depth, lead: [] });
-  if (useRight) {
-    plan.push({
-      wall: right,
-      from: base.depth,
-      to: right.length - (fridgeAtEnd && fridgeWall === right ? fridgeBlock : 0),
-      lead: [],
-    });
-  }
-  if (useFront && front) plan.push({ wall: front, from: 0, to: front.length, lead: [] });
-
   const baseLayer = { bottom: base.elevation, top: base.elevation + base.height };
   const wallLayer = { bottom: wallCab.elevation, top: wallCab.elevation + wallCab.height };
 
-  for (const p of plan) {
-    const b = fillRun({ wall: p.wall, from: p.from, to: p.to, lead: p.lead, fill: "base-door" }, baseLayer, doc.room.openings);
-    items.push(...b.items);
-    gaps.push(...b.gaps.map((length) => ({ wallIndex: p.wall.index, length })));
-    // Wall cabinets over the same run; in a corner they only need to clear the other run's wall cabinets.
-    const wFrom = p.wall === right && useRight ? wallCab.depth : p.from;
-    const wTo = p.wall === left && useLeft ? left.length - wallCab.depth : p.to;
-    const w = fillRun({ wall: p.wall, from: wFrom, to: wTo, lead: [], fill: "wall-door" }, wallLayer, doc.room.openings);
-    items.push(...w.items);
+  // Blind corner cabinets (глухой угол) where the back run meets a side run:
+  // their blind part goes under (behind) the side run. Skipped where a door
+  // or window takes that part of the wall.
+  const corner = (typeId: string, layer: { bottom: number; top: number }, side: "left" | "right", end: number) => {
+    const t = type(typeId);
+    const at = side === "left" ? 0 : end - t.width;
+    if (at < 0) return null;
+    const free = freeSpans(at, at + t.width, blockedSpans(doc.room.openings, back.index, layer.bottom, layer.top));
+    if (free.length !== 1 || free[0]![0] !== at || free[0]![1] !== at + t.width) return null;
+    const item = placeOnWall(t, back, at, t.width);
+    return { item: { ...item, config: { ...item.config!, blind: { side, width: t.blind!.width } } }, width: t.width };
+  };
+
+  const backTo = back.length - (fridgeAtEnd && fridgeWall === back ? fridgeBlock : 0);
+  const layers = [
+    { layer: baseLayer, fill: "base-door", corner: "base-corner", sideClear: base.depth },
+    { layer: wallLayer, fill: "wall-door", corner: "wall-corner", sideClear: wallCab.depth },
+  ];
+  for (const l of layers) {
+    const isBase = l.fill === "base-door";
+    // Back run, with corner cabinets at the ends that meet a side run.
+    let from = 0;
+    let to = backTo;
+    if (useLeft) {
+      const c = corner(l.corner, l.layer, "left", to);
+      if (c) {
+        items.push(c.item);
+        from = c.width;
+      }
+    }
+    if (useRight) {
+      const c = corner(l.corner, l.layer, "right", to);
+      if (c && to - c.width >= from) {
+        items.push(c.item);
+        to -= c.width;
+      }
+    }
+    const runs: { wall: Wall; from: number; to: number; lead: string[] }[] = [
+      { wall: back, from, to, lead: isBase ? ["base-sink", "base-drawers"] : [] },
+    ];
+    // Side runs stop short of the corner by the depth of the back run's cabinets.
+    if (useLeft) runs.push({ wall: left, from: 0, to: left.length - l.sideClear, lead: [] });
+    if (useRight) {
+      runs.push({
+        wall: right,
+        from: l.sideClear,
+        to: right.length - (fridgeAtEnd && fridgeWall === right ? fridgeBlock : 0),
+        lead: [],
+      });
+    }
+    if (useFront && front) runs.push({ wall: front, from: 0, to: front.length, lead: [] });
+
+    for (const r of runs) {
+      const result = fillRun({ ...r, fill: l.fill }, l.layer, doc.room.openings);
+      items.push(...result.items);
+      if (isBase) gaps.push(...result.gaps.map((length) => ({ wallIndex: r.wall.index, length })));
+    }
   }
 
   if (fridgeAtEnd) {

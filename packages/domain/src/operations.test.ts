@@ -7,6 +7,7 @@ import {
   removeItems,
   reorderItems,
   rotateItems,
+  setKitchenSettings,
   setProjectFinishes,
   updateItem,
   updateItemConfig,
@@ -116,18 +117,23 @@ describe("updateItemConfig", () => {
   const cabinet = (): PlacedItem => ({
     ...box("a", 300),
     catalogId: "base-door",
-    config: { front: "door-left", drawerCount: 1, shelves: 1, frontFinish: null, carcassFinish: null },
+    config: { front: "door-left", drawerCount: 1, shelves: 1, frontFinish: null, carcassFinish: null, blind: null },
   });
   const docWith = (item: PlacedItem) => addItems(createEmptyProject(), [item]);
 
   it("changes cabinet parameters without touching other fields", () => {
     const doc = updateItemConfig(docWith(cabinet()), "a", { front: "drawers", drawerCount: 3 });
-    expect(doc.items[0]!.config).toEqual({ front: "drawers", drawerCount: 3, shelves: 1, frontFinish: null, carcassFinish: null });
+    expect(doc.items[0]!.config).toEqual({ front: "drawers", drawerCount: 3, shelves: 1, frontFinish: null, carcassFinish: null, blind: null });
     expect(doc.items[0]!.width).toBe(600);
   });
   it("rejects values outside the allowed range", () => {
     expect(() => updateItemConfig(docWith(cabinet()), "a", { drawerCount: 0 })).toThrow(RangeError);
     expect(() => updateItemConfig(docWith(cabinet()), "a", { shelves: 11 })).toThrow(RangeError);
+  });
+  it("makes a cabinet blind-corner, but the blind part must be narrower than the cabinet", () => {
+    const doc = updateItemConfig(docWith(cabinet()), "a", { blind: { side: "left", width: 400 } });
+    expect(doc.items[0]!.config!.blind).toEqual({ side: "left", width: 400 });
+    expect(() => updateItemConfig(docWith(cabinet()), "a", { blind: { side: "left", width: 600 } })).toThrow(/уже шкафа/);
   });
   it("refuses plain boxes, which have no cabinet parameters", () => {
     expect(() => updateItemConfig(docWith(box("a", 300)), "a", { shelves: 2 })).toThrow(RangeError);
@@ -140,5 +146,18 @@ describe("setProjectFinishes", () => {
   });
   it("rejects an empty id", () => {
     expect(() => setProjectFinishes(createEmptyProject(), { front: "" })).toThrow(RangeError);
+  });
+});
+
+describe("setKitchenSettings", () => {
+  it("patches one part and keeps the others", () => {
+    const doc = setKitchenSettings(createEmptyProject(), { countertop: { thickness: 26 } });
+    expect(doc.kitchen.countertop).toMatchObject({ thickness: 26, overhang: 40, enabled: true });
+    expect(doc.kitchen.plinth).toEqual(createEmptyProject().kitchen.plinth);
+  });
+  it("rejects values out of range", () => {
+    expect(() => setKitchenSettings(createEmptyProject(), { countertop: { thickness: 5 } })).toThrow(RangeError);
+    expect(() => setKitchenSettings(createEmptyProject(), { plinth: { setback: -1 } })).toThrow(RangeError);
+    expect(() => setKitchenSettings(createEmptyProject(), { cornice: { height: 10.5 } })).toThrow(RangeError);
   });
 });

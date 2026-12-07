@@ -8,7 +8,7 @@ import { createRoom, rectangleRoom, type Room } from "./room";
  * millimetres. Bump PROJECT_SCHEMA_VERSION and add a migration in
  * migrations.ts whenever this format changes.
  */
-export const PROJECT_SCHEMA_VERSION = 2;
+export const PROJECT_SCHEMA_VERSION = 3;
 
 /** Placement layer of an item: decides height defaults and which items can collide. */
 export const ITEM_KINDS = ["base", "wall", "tall", "appliance", "panel"] as const;
@@ -41,6 +41,45 @@ export interface CabinetConfig {
   shelves: number;
   frontFinish: string | null;
   carcassFinish: string | null;
+  /**
+   * Blind corner cabinet (глухой угол): the part of the width on `side` (as
+   * seen from the front) is hidden behind the neighbouring run and has no
+   * front; null for an ordinary cabinet.
+   */
+  blind: BlindCorner | null;
+}
+
+export interface BlindCorner {
+  side: "left" | "right";
+  width: number;
+}
+
+/**
+ * Parts of the kitchen drawn over runs of cabinets: a countertop on base
+ * cabinets, a plinth under base and tall cabinets, a cornice on wall
+ * cabinets. The sizes are planning values for the plan and 3D view, edited by
+ * the user; production sizes come from the calculation engine (Этап 3).
+ */
+export interface KitchenSettings {
+  countertop: {
+    enabled: boolean;
+    /** Thickness, mm. */
+    thickness: number;
+    /** How far it reaches past the cabinet fronts, mm. */
+    overhang: number;
+    /** Finish id from the finish catalogue. */
+    finish: string;
+  };
+  plinth: {
+    enabled: boolean;
+    /** Distance from the cabinet fronts back to the plinth face, mm. */
+    setback: number;
+  };
+  cornice: {
+    enabled: boolean;
+    /** Height of the strip on top of wall cabinets, mm. */
+    height: number;
+  };
 }
 
 /** Project-wide default finishes (ids from the finish catalogue). */
@@ -89,6 +128,7 @@ export interface ProjectDocument {
   items: PlacedItem[];
   view: ViewSettings;
   finishes: ProjectFinishes;
+  kitchen: KitchenSettings;
 }
 
 const mm = z.number().int();
@@ -121,6 +161,20 @@ export const cabinetConfigSchema = z.object({
   shelves: z.number().int().min(0).max(MAX_SHELVES),
   frontFinish: finishId.nullable(),
   carcassFinish: finishId.nullable(),
+  blind: z
+    .object({ side: z.enum(["left", "right"]), width: positiveMm.max(10_000) })
+    .nullable(),
+});
+
+export const kitchenSettingsSchema = z.object({
+  countertop: z.object({
+    enabled: z.boolean(),
+    thickness: mm.min(10).max(200),
+    overhang: mm.min(0).max(500),
+    finish: finishId,
+  }),
+  plinth: z.object({ enabled: z.boolean(), setback: mm.min(0).max(300) }),
+  cornice: z.object({ enabled: z.boolean(), height: mm.min(10).max(500) }),
 });
 
 export const placedItemSchema = z.object({
@@ -153,6 +207,7 @@ export const projectDocumentSchema = z.object({
   items: z.array(placedItemSchema).max(500),
   view: viewSettingsSchema,
   finishes: z.object({ front: finishId, carcass: finishId }),
+  kitchen: kitchenSettingsSchema,
 });
 
 export const DEFAULT_VIEW: ViewSettings = {
@@ -166,6 +221,26 @@ export const DEFAULT_VIEW: ViewSettings = {
 /** Default finishes of a new project; ids from the finish catalogue (cabinet-library). */
 export const DEFAULT_FINISHES: ProjectFinishes = { front: "white", carcass: "white" };
 
+/**
+ * Starting kitchen settings: common planning sizes (a 38 mm worktop reaching
+ * 40 mm past the fronts, a plinth 50 mm back from the fronts, a 60 mm
+ * cornice). They only shape the picture and are edited in the project panel.
+ */
+export const DEFAULT_KITCHEN: KitchenSettings = {
+  countertop: { enabled: true, thickness: 38, overhang: 40, finish: "oak" },
+  plinth: { enabled: true, setback: 50 },
+  cornice: { enabled: false, height: 60 },
+};
+
+/** A fresh copy of the starting kitchen settings. */
+export function defaultKitchen(): KitchenSettings {
+  return {
+    countertop: { ...DEFAULT_KITCHEN.countertop },
+    plinth: { ...DEFAULT_KITCHEN.plinth },
+    cornice: { ...DEFAULT_KITCHEN.cornice },
+  };
+}
+
 /** A new project: an empty 3000 × 2500 mm rectangular room. */
 export function createEmptyProject(): ProjectDocument {
   return {
@@ -174,6 +249,7 @@ export function createEmptyProject(): ProjectDocument {
     items: [],
     view: { ...DEFAULT_VIEW },
     finishes: { ...DEFAULT_FINISHES },
+    kitchen: defaultKitchen(),
   };
 }
 

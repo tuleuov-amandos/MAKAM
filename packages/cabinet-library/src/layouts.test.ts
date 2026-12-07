@@ -62,6 +62,34 @@ describe("applyKitchenLayout", () => {
     expect(Math.min(...leftWall.map((i) => i.y - i.width / 2))).toBeGreaterThanOrEqual(300);
   });
 
+  it("corner 3600 × 3000: blind corner cabinets in the corner, their blind part behind the left run", () => {
+    const { doc } = applyKitchenLayout(room(3600, 3000), "corner");
+    const corners = doc.items.filter((i) => i.config?.blind);
+    expect(summary(corners)).toEqual(["base-corner:1000@500,280,0", "wall-corner:900@450,150,0"]);
+    expect(corners.map((i) => i.config!.blind)).toEqual([
+      { side: "left", width: 600 },
+      { side: "left", width: 350 },
+    ]);
+    // The back run continues after the corner cabinet: sink at 1000…1800.
+    expect(summary(byKind(doc.items, "base")).slice(1, 3)).toEqual(["base-sink:800@1400,280,0", "base-drawers:600@2100,280,0"]);
+  });
+
+  it("u: corner cabinets at both ends of the back run, blind towards each side run", () => {
+    const { doc } = applyKitchenLayout(room(3600, 3000), "u");
+    const corners = doc.items.filter((i) => i.config?.blind && i.kind === "base");
+    expect(corners.map((i) => [Math.round(i.x), i.config!.blind!.side])).toEqual([
+      [500, "left"],
+      [3100, "right"],
+    ]);
+  });
+
+  it("no corner cabinet where a door takes the corner", () => {
+    const base = room(3600, 3000);
+    const withDoor = addOpening(base, { kind: "door", wallIndex: 0, offset: 100, width: 800, elevation: 0, height: 2000 }).doc;
+    const { doc } = applyKitchenLayout(withDoor, "corner");
+    expect(doc.items.some((i) => i.catalogId === "base-corner")).toBe(false);
+  });
+
   it.each(KITCHEN_LAYOUTS)("%s: no collisions, everything inside a 3600 × 3000 room, valid document", (layout) => {
     const { doc } = applyKitchenLayout(room(3600, 3000), layout);
     expect(validateProject(doc)).toEqual([]);

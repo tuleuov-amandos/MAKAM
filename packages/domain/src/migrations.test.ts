@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { migrateProjectDocument, ProjectMigrationError } from "./migrations";
-import { createEmptyProject, DEFAULT_FINISHES, PROJECT_SCHEMA_VERSION } from "./project";
+import { createEmptyProject, DEFAULT_FINISHES, DEFAULT_KITCHEN, PROJECT_SCHEMA_VERSION } from "./project";
 
 const clone = <T,>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
 
@@ -57,9 +57,24 @@ describe("migrateProjectDocument", () => {
       ProjectMigrationError,
     );
   });
+  it("upgrades a v2 document: cabinets become ordinary (not blind), kitchen settings are added", () => {
+    const config = { front: "double-door", drawerCount: 1, shelves: 2, frontFinish: "oak", carcassFinish: null };
+    const v2 = {
+      ...clone(v1Document),
+      schemaVersion: 2,
+      items: [{ ...v1Document.items[0], catalogId: "base-door", config }, { ...v1Document.items[0], id: "it2", config: null }],
+      finishes: { front: "navy", carcass: "white" },
+    };
+    const doc = migrateProjectDocument(v2);
+    expect(doc.schemaVersion).toBe(PROJECT_SCHEMA_VERSION);
+    expect(doc.items[0]!.config).toEqual({ ...config, blind: null });
+    expect(doc.items[1]!.config).toBeNull();
+    expect(doc.finishes).toEqual({ front: "navy", carcass: "white" });
+    expect(doc.kitchen).toEqual(DEFAULT_KITCHEN);
+  });
   it("rejects an invalid cabinet config", () => {
     const doc = createEmptyProject();
-    const item = { ...v1Document.items[0], config: { front: "door-left", drawerCount: 0, shelves: 1, frontFinish: null, carcassFinish: null } };
+    const item = { ...v1Document.items[0], config: { front: "door-left", drawerCount: 0, shelves: 1, frontFinish: null, carcassFinish: null, blind: null } };
     expect(() => migrateProjectDocument({ ...doc, items: [item] })).toThrow(ProjectMigrationError);
   });
 });

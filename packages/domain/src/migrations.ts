@@ -1,4 +1,4 @@
-import { DEFAULT_FINISHES, PROJECT_SCHEMA_VERSION, projectDocumentSchema, type ProjectDocument } from "./project";
+import { DEFAULT_FINISHES, defaultKitchen, PROJECT_SCHEMA_VERSION, projectDocumentSchema, type ProjectDocument } from "./project";
 
 /**
  * Upgrades a stored project document to the current format.
@@ -19,6 +19,20 @@ const MIGRATIONS: Record<number, Migration> = {
       ? doc.items.map((item) => (typeof item === "object" && item !== null ? { ...item, config: null } : item))
       : doc.items,
     finishes: { ...DEFAULT_FINISHES },
+  }),
+  // v2 → v3: blind corner cabinets and kitchen settings (countertop, plinth,
+  // cornice). Existing cabinets are ordinary ones (blind: null).
+  2: (doc) => ({
+    ...doc,
+    schemaVersion: 3,
+    items: Array.isArray(doc.items)
+      ? doc.items.map((item) =>
+          typeof item === "object" && item !== null && "config" in item && item.config && typeof item.config === "object"
+            ? { ...item, config: { ...item.config, blind: null } }
+            : item,
+        )
+      : doc.items,
+    kitchen: defaultKitchen(),
   }),
 };
 

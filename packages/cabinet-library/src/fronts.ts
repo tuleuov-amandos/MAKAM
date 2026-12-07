@@ -32,12 +32,34 @@ function doorHandleZ(kind: ItemKind, height: number): number {
   return height * 0.85;
 }
 
+/**
+ * The part of a blind corner cabinet's face that has no front, in the same
+ * coordinates as FrontPanel (x from the left as seen from the front); null for
+ * an ordinary cabinet. The blind width is clamped so a front always remains.
+ */
+export function blindPart(item: Pick<PlacedItem, "width">, config: CabinetConfig): { x: number; width: number } | null {
+  if (!config.blind) return null;
+  const width = Math.max(0, Math.min(config.blind.width, item.width - 1));
+  return { x: config.blind.side === "left" ? 0 : item.width - width, width };
+}
+
+/** Fronts on the face of a cabinet; a blind corner cabinet has them only beside its blind part. */
 export function frontPanels(
   item: Pick<PlacedItem, "width" | "height" | "kind">,
   config: CabinetConfig,
   gap = VISUAL_FRONT_GAP,
 ): FrontPanel[] {
-  const { width: w, height: h, kind } = item;
+  const blind = blindPart(item, config);
+  if (!blind) return facePanels(item.width, item.height, item.kind, config, gap);
+  const shift = blind.x === 0 ? blind.width : 0;
+  return facePanels(item.width - blind.width, item.height, item.kind, config, gap).map((p) => ({
+    ...p,
+    x: p.x + shift,
+    handle: { ...p.handle, x: p.handle.x + shift },
+  }));
+}
+
+function facePanels(w: number, h: number, kind: ItemKind, config: CabinetConfig, gap: number): FrontPanel[] {
   const inner = (size: number, n: number) => (size - gap * (n + 1)) / n;
   // A handle sits a little in from the free edge of a door.
   const edge = (width: number) => Math.min(40, width * 0.1);

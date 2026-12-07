@@ -3,7 +3,9 @@ import {
   cabinetConfigSchema,
   itemCorners,
   projectDocumentSchema,
+  kitchenSettingsSchema,
   type CabinetConfig,
+  type KitchenSettings,
   type PlacedItem,
   type ProjectDocument,
   type ProjectFinishes,
@@ -69,6 +71,9 @@ export function updateItemConfig(doc: ProjectDocument, id: string, patch: Partia
   const parsed = cabinetConfigSchema.safeParse({ ...item.config, ...patch });
   if (!parsed.success) throw new RangeError("Недопустимые параметры шкафа");
   const config = parsed.data;
+  if (config.blind && config.blind.width >= item.width) {
+    throw new RangeError("Глухая часть должна быть уже шкафа");
+  }
   return { ...doc, items: doc.items.map((i) => (i.id === id ? { ...i, config } : i)) };
 }
 
@@ -170,4 +175,22 @@ export function updateOpening(doc: ProjectDocument, id: string, patch: Partial<O
 
 export function removeOpening(doc: ProjectDocument, id: string): ProjectDocument {
   return { ...doc, room: { ...doc.room, openings: doc.room.openings.filter((o) => o.id !== id) } };
+}
+
+/**
+ * Changes the kitchen settings (countertop, plinth, cornice); each part is
+ * patched separately. Throws RangeError for an invalid value.
+ */
+export function setKitchenSettings(
+  doc: ProjectDocument,
+  patch: { [K in keyof KitchenSettings]?: Partial<KitchenSettings[K]> },
+): ProjectDocument {
+  const next = {
+    countertop: { ...doc.kitchen.countertop, ...patch.countertop },
+    plinth: { ...doc.kitchen.plinth, ...patch.plinth },
+    cornice: { ...doc.kitchen.cornice, ...patch.cornice },
+  };
+  const parsed = kitchenSettingsSchema.safeParse(next);
+  if (!parsed.success) throw new RangeError("Недопустимое значение");
+  return { ...doc, kitchen: parsed.data };
 }

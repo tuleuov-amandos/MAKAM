@@ -1,7 +1,7 @@
 "use client";
 
-import { frontPanels, itemFinishes, type Finish } from "@makam/cabinet-library";
-import { boundsOf, type PlacedItem, type Point, type ProjectFinishes } from "@makam/domain";
+import { blindPart, finishById, frontPanels, itemFinishes, kitchenParts, type Finish, type KitchenPart } from "@makam/cabinet-library";
+import { boundsOf, snapItem, updateItem, type KitchenSettings, type PlacedItem, type Point, type ProjectFinishes } from "@makam/domain";
 import { Canvas, useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
@@ -42,9 +42,12 @@ export default function Scene3D({ store, problemIds }: { store: EditorStore; pro
   const selected = useMemo(() => new Set(selectedItemIds(selection)), [selection]);
   const b = boundsOf(doc.room.vertices);
   const center: [number, number, number] = [((b.minX + b.maxX) / 2) * MM, 0.9, ((b.minY + b.maxY) / 2) * MM];
-    const height = doc.room.height;
+  const height = doc.room.height;
   const radius = (Math.hypot(b.maxX - b.minX, b.maxY - b.minY, height) / 2) * MM;
   const [fitKey, setFitKey] = useState(0);
+  const controlsRef = useRef<OrbitControls | null>(null);
+  const [preview, setPreview] = useState<Pose | null>(null);
+  const parts = useMemo(() => kitchenParts(doc.items, doc.kitchen), [doc.items, doc.kitchen]);
 
   function onSelect(id: string, additive: boolean) {
     const s = store.getState();
@@ -53,7 +56,12 @@ export default function Scene3D({ store, problemIds }: { store: EditorStore; pro
   }
 
   return (
-    <div className="absolute inset-0" data-testid="scene-3d" data-items={doc.items.length}>
+    <div
+      className="absolute inset-0"
+      data-testid="scene-3d"
+      data-items={doc.items.length}
+      data-parts={parts.map((p) => p.kind).join(",")}
+    >
       <button
         type="button"
         className="absolute top-2 right-2 z-10 rounded-md border bg-card/90 px-2 py-1 text-xs shadow-sm hover:bg-card"
@@ -73,19 +81,21 @@ export default function Scene3D({ store, problemIds }: { store: EditorStore; pro
         <hemisphereLight args={["#ffffff", "#bfb4a4", 1.1]} />
         <directionalLight position={[center[0] + 3, 6, center[2] + 4]} intensity={1.4} />
         <directionalLight position={[center[0] - 4, 3, center[2] - 2]} intensity={0.35} />
-        <Controls target={center} radius={radius} fitKey={fitKey} />
+        <Controls target={center} radius={radius} fitKey={fitKey} controlsRef={controlsRef} />
+        <DragItems store={store} controlsRef={controlsRef} onPreview={setPreview} />
         <group scale={MM}>
           <Room store={store} />
           {doc.items.map((item) => (
             <Item
               key={item.id}
-              item={item}
+              item={preview?.id === item.id ? { ...item, ...preview } : item}
               defaults={doc.finishes}
               selected={selected.has(item.id)}
               problem={problemIds.has(item.id)}
               onSelect={onSelect}
             />
           ))}
+          <KitchenParts parts={parts} settings={doc.kitchen} finishes={doc.finishes} />
         </group>
       </Canvas>
     </div>
@@ -98,9 +108,18 @@ export default function Scene3D({ store, problemIds }: { store: EditorStore; pro
  * the current aspect ratio, and re-frames on resize until the user moves it;
  * "Вписать" (fitKey) frames it again.
  */
-function Controls({ target, radius, fitKey }: { target: [number, number, number]; radius: number; fitKey: number }) {
+function Controls({
+  target,
+  radius,
+  fitKey,
+  controlsRef,
+}: {
+  target: [number, number, number];
+  radius: number;
+  fitKey: number;
+  controlsRef: React.RefObject<OrbitControls | null>;
+}) {
   const { camera, gl, invalidate, size } = useThree();
-  const controlsRef = useRef<OrbitControls | null>(null);
   const userMoved = useRef(false);
   const [tx, ty, tz] = target;
 
@@ -120,7 +139,7 @@ function Controls({ target, radius, fitKey }: { target: [number, number, number]
       controls.dispose();
       controlsRef.current = null;
     };
-  }, [camera, gl, invalidate]);
+  }, [camera, gl, invalidate, controlsRef]);
 
   // A new fit request clears "the user moved the camera".
   useEffect(() => {
@@ -140,7 +159,141 @@ function Controls({ target, radius, fitKey }: { target: [number, number, number]
     controls.target.set(tx, ty, tz);
     controls.update();
     invalidate();
-  }, [camera, size.width, size.height, radius, tx, ty, tz, fitKey, invalidate]);
+  }, [camera, size.width, size.height, radius, tx, ty, tz, fitKey, invalidate, controlsRef]);
+
+  return null;
+}
+
+interface Pose {
+  id: string;
+  x: number;
+  y: number;
+  rotation: number;
+}
+
+/** Snap distance while dragging in 3D, mm (the plan uses screen pixels instead). */
+const DRAG_SNAP_MM = 40;
+/** Pointer travel (px) before a press on a cabinet becomes a drag rather than a click. */
+const DRAG_START_PX = 4;
+
+/** The id of the placed item a scene object belongs to (set on each item's group). */
+function itemIdOf(object: THREE.Object3D | null): string | null {
+  for (let o = object; o; o = o.parent) if (typeof o.userData.itemId === "string") return o.userData.itemId;
+  return null;
+}
+
+/**
+ * Dragging a cabinet across the floor in 3D, with the same snapping as the
+ * plan (walls, neighbours, grid). A press on a cabinet is caught before the
+ * orbit controls see it (capture phase), so the camera stays put while
+ * dragging. The move is previewed and committed once on release: one undo step.
+ */
+function DragItems({
+  store,
+  controlsRef,
+  onPreview,
+}: {
+  store: EditorStore;
+  controlsRef: React.RefObject<OrbitControls | null>;
+  onPreview: (pose: Pose | null) => void;
+}) {
+  const { camera, gl, scene, invalidate } = useThree();
+
+  useEffect(() => {
+    const el = gl.domElement;
+    const host = el.parentElement ?? el;
+    const raycaster = new THREE.Raycaster();
+    let drag: {
+      id: string;
+      pointerId: number;
+      plane: THREE.Plane;
+      grab: THREE.Vector3;
+      startX: number;
+      startY: number;
+      screen: { x: number; y: number };
+      moving: boolean;
+      pose: Pose | null;
+    } | null = null;
+
+    const rayAt = (e: PointerEvent) => {
+      const r = el.getBoundingClientRect();
+      raycaster.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), camera);
+      return raycaster;
+    };
+
+    const onDown = (e: PointerEvent) => {
+      if (e.button !== 0 || !e.isPrimary || e.shiftKey || e.pointerType === "touch") return;
+      const hit = rayAt(e)
+        .intersectObjects(scene.children, true)
+        .find((h) => itemIdOf(h.object) !== null);
+      if (!hit) return;
+      const id = itemIdOf(hit.object)!;
+      const item = store.getState().doc.items.find((i) => i.id === id);
+      if (!item) return;
+      // Keep the orbit controls from starting a rotation on this press.
+      if (controlsRef.current) controlsRef.current.enabled = false;
+      drag = {
+        id,
+        pointerId: e.pointerId,
+        plane: new THREE.Plane(new THREE.Vector3(0, 1, 0), -hit.point.y),
+        grab: hit.point.clone(),
+        startX: item.x,
+        startY: item.y,
+        screen: { x: e.clientX, y: e.clientY },
+        moving: false,
+        pose: null,
+      };
+      el.setPointerCapture?.(e.pointerId);
+    };
+
+    const onMove = (e: PointerEvent) => {
+      if (!drag || e.pointerId !== drag.pointerId) return;
+      if (!drag.moving && Math.hypot(e.clientX - drag.screen.x, e.clientY - drag.screen.y) < DRAG_START_PX) return;
+      const point = rayAt(e).ray.intersectPlane(drag.plane, new THREE.Vector3());
+      if (!point) return;
+      const s = store.getState();
+      const item = s.doc.items.find((i) => i.id === drag!.id);
+      if (!item) return;
+      if (!drag.moving) {
+        drag.moving = true;
+        s.select({ type: "items", ids: [item.id] });
+      }
+      const proposed = { x: drag.startX + (point.x - drag.grab.x) / MM, y: drag.startY + (point.z - drag.grab.z) / MM };
+      const { view, room, items } = s.doc;
+      const snapped = snapItem(item, proposed, room, items.filter((i) => i.id !== item.id), {
+        gridSize: view.gridSize,
+        snapToGrid: view.snapToGrid,
+        snapToWalls: view.snapToWalls,
+        snapToObjects: view.snapToObjects,
+        threshold: DRAG_SNAP_MM,
+      });
+      drag.pose = { id: item.id, x: snapped.x, y: snapped.y, rotation: snapped.rotation };
+      onPreview(drag.pose);
+      invalidate();
+    };
+
+    const onUp = (e: PointerEvent) => {
+      if (!drag || e.pointerId !== drag.pointerId) return;
+      const { pose } = drag;
+      drag = null;
+      if (controlsRef.current) controlsRef.current.enabled = true;
+      if (el.hasPointerCapture?.(e.pointerId)) el.releasePointerCapture(e.pointerId);
+      onPreview(null);
+      if (pose) store.getState().apply((d) => updateItem(d, pose.id, { x: pose.x, y: pose.y, rotation: pose.rotation }));
+      invalidate();
+    };
+
+    host.addEventListener("pointerdown", onDown, { capture: true });
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onUp);
+    return () => {
+      host.removeEventListener("pointerdown", onDown, { capture: true });
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onUp);
+    };
+  }, [camera, gl, scene, invalidate, store, controlsRef, onPreview]);
 
   return null;
 }
@@ -225,6 +378,7 @@ function Item({
     <group
       position={[item.x, item.elevation, item.y]}
       rotation={[0, (-item.rotation * Math.PI) / 180, 0]}
+      userData={{ itemId: item.id }}
       onClick={(e: ThreeEvent<MouseEvent>) => {
         e.stopPropagation();
         onSelect(item.id, e.nativeEvent.shiftKey);
@@ -275,6 +429,7 @@ function CabinetBody({
   const zc = -VISUAL_FRONT / 2; // centre of the carcass along z
   const innerW = Math.max(w - 2 * T, 1);
   const panels = frontPanels(item, config);
+  const blind = blindPart(item, config);
   const shelfYs = Array.from({ length: config.shelves }, (_, k) => T + ((h - 2 * T) * (k + 1)) / (config.shelves + 1));
 
   return (
@@ -286,6 +441,10 @@ function CabinetBody({
       <Panel size={[innerW, h - 2 * T, T]} at={[0, h / 2, -d / 2 + T / 2]} material={carcass} />
       {config.front !== "drawers" &&
         shelfYs.map((y, k) => <Panel key={k} size={[innerW, T, body - T]} at={[0, y, zc + T / 2]} material={carcass} />)}
+      {blind && (
+        // The blind part is closed by a carcass-coloured panel; it sits behind the neighbouring run.
+        <Panel size={[blind.width, h, VISUAL_FRONT]} at={[-w / 2 + blind.x + blind.width / 2, h / 2, d / 2 - VISUAL_FRONT / 2]} material={carcass} />
+      )}
       {panels.map((p, k) => (
         <group key={k}>
           <Panel
@@ -300,6 +459,45 @@ function CabinetBody({
         </group>
       ))}
     </>
+  );
+}
+
+const PART_COLORS = { plinth: "#3a3b3d" } as const;
+
+/** Countertop, plinth and cornice over runs of cabinets (planning shapes, see kitchenParts). */
+function KitchenParts({
+  parts,
+  settings,
+  finishes,
+}: {
+  parts: readonly KitchenPart[];
+  settings: KitchenSettings;
+  finishes: ProjectFinishes;
+}) {
+  const countertop = useFinishMaterial(finishById(settings.countertop.finish));
+  // The cornice is usually made in the colour of the fronts.
+  const cornice = useFinishMaterial(finishById(finishes.front));
+  const plinth = useMemo(() => new THREE.MeshStandardMaterial({ color: PART_COLORS.plinth, roughness: 0.6 }), []);
+  useEffect(() => () => plinth.dispose(), [plinth]);
+  return (
+    <>
+      {parts.map((p, k) => (
+        <KitchenPartMesh key={k} part={p} material={p.kind === "plinth" ? plinth : p.kind === "cornice" ? cornice : countertop} />
+      ))}
+    </>
+  );
+}
+
+function KitchenPartMesh({ part, material }: { part: KitchenPart; material: THREE.Material }) {
+  const { rect, bottom, height } = part;
+  return (
+    <mesh
+      position={[rect.center.x, bottom + height / 2, rect.center.y]}
+      rotation={[0, (-rect.rotation * Math.PI) / 180, 0]}
+      material={material}
+    >
+      <boxGeometry args={[rect.width, height, rect.depth]} />
+    </mesh>
   );
 }
 

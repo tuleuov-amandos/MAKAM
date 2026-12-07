@@ -2,7 +2,7 @@ import { cabinetConfigSchema, migrateProjectDocument, createEmptyProject, type C
 import { describe, expect, it } from "vitest";
 import { allowedFronts, CABINET_TYPES, cabinetFromType, cabinetType, defaultConfig, FRONT_NAMES } from "./catalog";
 import { finishById, FINISHES, UNKNOWN_FINISH } from "./finishes";
-import { frontPanels, itemFinishes, VISUAL_FRONT_GAP } from "./fronts";
+import { blindPart, frontPanels, itemFinishes, VISUAL_FRONT_GAP } from "./fronts";
 
 const config = (patch: Partial<CabinetConfig>): CabinetConfig => ({
   front: "door-left",
@@ -10,6 +10,7 @@ const config = (patch: Partial<CabinetConfig>): CabinetConfig => ({
   shelves: 0,
   frontFinish: null,
   carcassFinish: null,
+  blind: null,
   ...patch,
 });
 const base = { width: 600, height: 720, kind: "base" as const };
@@ -89,6 +90,35 @@ describe("frontPanels (visual layout, gap = 3 mm)", () => {
     expect(door!.handle.z).toBeCloseTo(3 + 714 * 0.12);
     expect(frontPanels(base, config({ front: "open" }))).toEqual([]);
     expect(frontPanels(base, config({ front: "lift-up" }))[0]).toMatchObject({ kind: "lift", hinge: "top" });
+  });
+});
+
+describe("blind corner cabinets", () => {
+  it("corner types start blind on the left, with the blind part narrower than the cabinet", () => {
+    for (const id of ["base-corner", "wall-corner"]) {
+      const t = cabinetType(id)!;
+      const c = defaultConfig(t)!;
+      expect(c.blind?.side).toBe("left");
+      expect(c.blind!.width).toBeLessThan(t.width);
+    }
+    expect(defaultConfig(cabinetType("base-door")!)!.blind).toBeNull();
+  });
+
+  it("1000 mm with a 600 mm blind part on the left: one door 394 wide at x = 603", () => {
+    const item = { width: 1000, height: 720, kind: "base" as const };
+    const c = config({ front: "door-left", blind: { side: "left", width: 600 } });
+    expect(blindPart(item, c)).toEqual({ x: 0, width: 600 });
+    const [door, ...rest] = frontPanels(item, c);
+    expect(rest).toEqual([]);
+    expect(door).toMatchObject({ x: 603, width: 394, height: 714 });
+    expect(door!.handle.x).toBeCloseTo(603 + 394 - 39.4);
+  });
+
+  it("a blind part on the right leaves the front on the left", () => {
+    const item = { width: 1000, height: 720, kind: "base" as const };
+    const c = config({ front: "door-right", blind: { side: "right", width: 600 } });
+    expect(blindPart(item, c)).toEqual({ x: 400, width: 600 });
+    expect(frontPanels(item, c)[0]).toMatchObject({ x: 3, width: 394 });
   });
 });
 

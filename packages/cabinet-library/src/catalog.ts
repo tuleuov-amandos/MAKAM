@@ -1,4 +1,4 @@
-import { newId, type CabinetConfig, type FrontLayout, type ItemKind, type PlacedItem } from "@makam/domain";
+import { newId, type BlindCorner, type CabinetConfig, type FrontLayout, type ItemKind, type PlacedItem } from "@makam/domain";
 
 /**
  * Cabinet types the editor offers (Этап 2). A type fixes what a cabinet is
@@ -25,6 +25,8 @@ export interface CabinetType {
   fronts: readonly FrontLayout[];
   drawerCount: number;
   shelves: number;
+  /** Corner cabinets: the starting blind part (hidden behind the neighbouring run). */
+  blind?: BlindCorner;
 }
 
 export const CATEGORY_NAMES: Record<CabinetCategory, string> = {
@@ -78,6 +80,22 @@ export const CABINET_TYPES: readonly CabinetType[] = [
     shelves: 0,
   },
   {
+    id: "base-corner",
+    name: "Нижний угловой шкаф",
+    category: "base",
+    kind: "base",
+    description: "Глухой угол: часть шкафа уходит под соседний ряд",
+    width: 1000,
+    depth: 560,
+    height: 720,
+    elevation: 100,
+    fronts: ["door-left", "door-right", "open"],
+    drawerCount: 1,
+    shelves: 1,
+    // Neighbouring base run (560 deep) plus 40 mm so the door clears its fronts.
+    blind: { side: "left", width: 600 },
+  },
+  {
     id: "wall-door",
     name: "Верхний шкаф",
     category: "wall",
@@ -90,6 +108,22 @@ export const CABINET_TYPES: readonly CabinetType[] = [
     fronts: ["door-left", "door-right", "double-door", "lift-up", "open"],
     drawerCount: 1,
     shelves: 2,
+  },
+  {
+    id: "wall-corner",
+    name: "Верхний угловой шкаф",
+    category: "wall",
+    kind: "wall",
+    description: "Глухой угол: часть шкафа уходит за соседний ряд",
+    width: 900,
+    depth: 300,
+    height: 720,
+    elevation: 1400,
+    fronts: ["door-left", "door-right", "open"],
+    drawerCount: 1,
+    shelves: 2,
+    // Neighbouring wall run (300 deep) plus 50 mm so the door clears its fronts.
+    blind: { side: "left", width: 350 },
   },
   {
     id: "tall-pantry",
@@ -129,7 +163,14 @@ export function cabinetType(id: string | null): CabinetType | undefined {
 export function defaultConfig(type: CabinetType): CabinetConfig | null {
   const front = type.fronts[0];
   if (!front) return null;
-  return { front, drawerCount: type.drawerCount, shelves: type.shelves, frontFinish: null, carcassFinish: null };
+  return {
+    front,
+    drawerCount: type.drawerCount,
+    shelves: type.shelves,
+    frontFinish: null,
+    carcassFinish: null,
+    blind: type.blind ? { ...type.blind } : null,
+  };
 }
 
 /** A new cabinet of the given type, centred at `at`. */

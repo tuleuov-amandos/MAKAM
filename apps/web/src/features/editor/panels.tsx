@@ -11,6 +11,7 @@ import {
   polygonArea,
   removeOpening,
   reorderItems,
+  setKitchenSettings,
   setProjectFinishes,
   setRoom,
   setWallLength,
@@ -197,6 +198,7 @@ function CabinetFields({ store, item, config }: { store: EditorStore; item: Plac
   const set = (patch: Partial<CabinetConfig>) => tryChange(() => store.getState().apply((d) => updateItemConfig(d, item.id, patch)));
   const count = (max: number) => (v: number) => (Number.isInteger(v) && v >= 0 && v <= max ? null : `Целое число от 0 до ${max}`);
   const fronts = allowedFronts(item);
+  const isCorner = Boolean(cabinetType(item.catalogId)?.blind || config.blind);
   const finishName = (id: string) => FINISHES.find((f) => f.id === id)?.name ?? id;
   const finishOptions = (projectId: string) => [
     { value: PROJECT_DEFAULT, label: `Как в проекте (${finishName(projectId)})` },
@@ -227,6 +229,43 @@ function CabinetFields({ store, item, config }: { store: EditorStore; item: Plac
           <NumberField label="Полок" suffix="" value={config.shelves} onCommit={(v) => count(MAX_SHELVES)(v) ?? set({ shelves: v })} testId="prop-shelves" />
         )}
       </div>
+      {isCorner && (
+        <div className="grid grid-cols-2 gap-2">
+          <SelectField<"none" | "left" | "right">
+            label="Глухая часть"
+            value={config.blind?.side ?? "none"}
+            options={[
+              { value: "left", label: "Слева" },
+              { value: "right", label: "Справа" },
+              { value: "none", label: "Нет" },
+            ]}
+            onChange={(side) =>
+              set({
+                blind:
+                  side === "none"
+                    ? null
+                    : { side, width: config.blind?.width ?? cabinetType(item.catalogId)?.blind?.width ?? Math.round(item.width / 2) },
+              })
+            }
+            testId="prop-blind-side"
+          />
+          {config.blind && (
+            <NumberField
+              label="Ширина глухой части"
+              value={config.blind.width}
+              onCommit={(width) =>
+                Number.isInteger(width) && width > 0 && width < item.width
+                  ? set({ blind: { side: config.blind!.side, width } })
+                  : `Целое число от 1 до ${item.width - 1} мм`
+              }
+              testId="prop-blind-width"
+            />
+          )}
+          <p className="col-span-2 text-xs text-muted-foreground">
+            Глухая часть заходит под соседний ряд шкафов (вид спереди); фасад — только на остальной ширине.
+          </p>
+        </div>
+      )}
       {config.front !== "open" && (
         <SelectField
           label="Фасады"
@@ -453,6 +492,7 @@ function RoomProperties({ store, doc }: { store: EditorStore; doc: ProjectDocume
           onChange={(carcass) => tryChange(() => apply((d) => setProjectFinishes(d, { carcass })))}
         />
       </Section>
+      <KitchenSettingsFields store={store} doc={doc} />
       <Section title="Сетка и привязки">
         <NumberField
           label="Шаг сетки"
@@ -467,6 +507,61 @@ function RoomProperties({ store, doc }: { store: EditorStore; doc: ProjectDocume
         <Toggle label="Привязка к модулям" checked={view.snapToObjects} onChange={(snapToObjects) => setView({ snapToObjects })} />
       </Section>
     </>
+  );
+}
+
+/**
+ * Countertop, plinth and cornice: drawn over runs of cabinets in 3D. The sizes
+ * are planning values; production sizes come from the calculation (Этап 3).
+ */
+function KitchenSettingsFields({ store, doc }: { store: EditorStore; doc: ProjectDocument }) {
+  const apply = store.getState().apply;
+  const { countertop, plinth, cornice } = doc.kitchen;
+  const change = (patch: Parameters<typeof setKitchenSettings>[1]) => tryChange(() => apply((d) => setKitchenSettings(d, patch)));
+  const range = (min: number, max: number, commit: (v: number) => string | null) => (v: number) =>
+    Number.isInteger(v) && v >= min && v <= max ? commit(v) : `Целое число от ${min} до ${max} мм`;
+  return (
+    <Section title="Столешница, цоколь, карниз">
+      <p className="text-xs text-muted-foreground">
+        Рисуются над рядами шкафов в 3D. Размеры — для планировки; производственные считаются на этапе расчёта.
+      </p>
+      <Toggle label="Столешница" checked={countertop.enabled} onChange={(enabled) => change({ countertop: { enabled } })} />
+      {countertop.enabled && (
+        <>
+          <div className="grid grid-cols-2 gap-2">
+            <NumberField
+              label="Толщина"
+              value={countertop.thickness}
+              onCommit={range(10, 200, (thickness) => change({ countertop: { thickness } }))}
+              testId="kitchen-countertop-thickness"
+            />
+            <NumberField
+              label="Свес за фасады"
+              value={countertop.overhang}
+              onCommit={range(0, 500, (overhang) => change({ countertop: { overhang } }))}
+            />
+          </div>
+          <SelectField
+            label="Отделка столешницы"
+            value={countertop.finish}
+            options={FINISH_OPTIONS}
+            onChange={(finish) => change({ countertop: { finish } })}
+          />
+        </>
+      )}
+      <Toggle label="Цоколь" checked={plinth.enabled} onChange={(enabled) => change({ plinth: { enabled } })} />
+      {plinth.enabled && (
+        <NumberField
+          label="Отступ цоколя от фасадов"
+          value={plinth.setback}
+          onCommit={range(0, 300, (setback) => change({ plinth: { setback } }))}
+        />
+      )}
+      <Toggle label="Карниз на верхних шкафах" checked={cornice.enabled} onChange={(enabled) => change({ cornice: { enabled } })} />
+      {cornice.enabled && (
+        <NumberField label="Высота карниза" value={cornice.height} onCommit={range(10, 500, (height) => change({ cornice: { height } }))} />
+      )}
+    </Section>
   );
 }
 

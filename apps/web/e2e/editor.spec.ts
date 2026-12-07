@@ -271,3 +271,99 @@ test("changes are saved automatically", async ({ page, request }) => {
   await expect(page.getByTestId("room-wall-0")).toHaveValue("3300");
   expect((await request.delete(`/api/projects/${id}`)).status()).toBe(204);
 });
+
+test("corner cabinets, countertop, plinth and cornice", async ({ page, request }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+
+  await page.goto("/projects");
+  await page.getByLabel("Название").fill("E2E угол и столешница");
+  await page.getByLabel("Ширина комнаты").fill("3600");
+  await page.getByLabel("Глубина комнаты").fill("3000");
+  await page.getByTestId("kitchen-layout-corner").click();
+  await page.getByTestId("create-project-submit").click();
+  await expect(page).toHaveURL(/\/projects\/[^/]+$/);
+  const id = page.url().split("/").pop()!;
+  await expect(page.getByTestId("issues-none")).toBeVisible();
+
+  // The corner of the layout holds blind corner cabinets.
+  let { project } = await (await request.get(`/api/projects/${id}`)).json();
+  const corner = project.document.items.find((i: { catalogId: string }) => i.catalogId === "base-corner");
+  expect(corner.config.blind).toEqual({ side: "left", width: 600 });
+
+  // Countertop and plinth are on by default, the cornice is off.
+  await page.getByTestId("view-split").click();
+  const scene = page.getByTestId("scene-3d");
+  await expect(scene).toHaveAttribute("data-parts", /countertop.*plinth|plinth.*countertop/);
+  await expect(scene).not.toHaveAttribute("data-parts", /cornice/);
+  await page.getByLabel("Карниз на верхних шкафах").check();
+  await expect(scene).toHaveAttribute("data-parts", /cornice/);
+  await page.getByLabel("Столешница").uncheck();
+  await expect(scene).not.toHaveAttribute("data-parts", /countertop/);
+  await page.getByLabel("Цоколь").uncheck();
+  await page.getByLabel("Отступ цоколя от фасадов").waitFor({ state: "detached" });
+  await page.getByLabel("Цоколь").check();
+  await page.getByLabel("Отступ цоколя от фасадов").fill("70");
+  await page.getByLabel("Отступ цоколя от фасадов").press("Enter");
+
+  // A corner cabinet from the palette: blind part on the left, switched to the right.
+  await page.getByTestId("add-base-corner").click();
+  await expect(page.getByTestId("prop-blind-side")).toHaveValue("left");
+  await expect(page.getByTestId("prop-blind-width")).toHaveValue("600");
+  await page.getByTestId("prop-blind-side").selectOption("right");
+  await page.getByTestId("prop-blind-width").fill("1000");
+  await page.getByTestId("prop-blind-width").press("Enter");
+  await expect(page.getByText("Целое число от 1 до 999 мм")).toBeVisible();
+  await page.getByTestId("prop-blind-width").fill("500");
+  await page.getByTestId("prop-blind-width").press("Enter");
+
+  await page.keyboard.press("Control+s");
+  await expect(page.getByTestId("save-status")).toHaveText("Сохранено");
+  ({ project } = await (await request.get(`/api/projects/${id}`)).json());
+  expect(project.document.kitchen).toMatchObject({
+    countertop: { enabled: false },
+    plinth: { enabled: true, setback: 70 },
+    cornice: { enabled: true },
+  });
+  expect(project.document.items.at(-1).config.blind).toEqual({ side: "right", width: 500 });
+
+  expect(errors).toEqual([]);
+  expect((await request.delete(`/api/projects/${id}`)).status()).toBe(204);
+});
+
+test("a cabinet can be dragged in the 3D view", async ({ page, request, isMobile }) => {
+  test.skip(isMobile, "On touch screens a drag in 3D turns the camera");
+  await page.goto("/projects");
+  await page.getByLabel("Название").fill("E2E 3D перетаскивание");
+  await page.getByTestId("create-project-submit").click();
+  await expect(page).toHaveURL(/\/projects\/[^/]+$/);
+  const id = page.url().split("/").pop()!;
+  await expect(page.getByTestId("save-status")).toHaveText("Сохранено");
+
+  await page.getByTestId("add-tall-pantry").click();
+  await page.getByLabel("X центра").fill("1500");
+  await page.getByLabel("X центра").press("Enter");
+  await page.getByTestId("prop-y").fill("1250");
+  await page.getByTestId("prop-y").press("Enter");
+
+  await page.getByTestId("view-3d").click();
+  const scene = page.getByTestId("scene-3d");
+  await expect(scene.locator("canvas")).toBeVisible();
+  const box = (await scene.boundingBox())!;
+  const cx = box.x + box.width / 2;
+  const cy = box.y + box.height / 2;
+  // Drag the pantry to the left; retry while the scene is still starting up.
+  await expect(async () => {
+    await page.mouse.move(cx, cy);
+    await page.mouse.down();
+    await page.mouse.move(cx - 60, cy, { steps: 6 });
+    await page.mouse.move(cx - 120, cy, { steps: 6 });
+    await page.mouse.up();
+    const x = Number(await page.getByLabel("X центра").inputValue());
+    expect(x).toBeLessThan(1400);
+  }).toPass();
+  // One drag is one undo step.
+  await page.keyboard.press("Control+z");
+  await expect(page.getByLabel("X центра")).toHaveValue("1500");
+  expect((await request.delete(`/api/projects/${id}`)).status()).toBe(204);
+});
