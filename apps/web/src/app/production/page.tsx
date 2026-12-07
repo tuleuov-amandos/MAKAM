@@ -5,6 +5,7 @@ import { Suspense } from "react";
 import { UserBar } from "@/components/user-bar";
 import { requirePageUser } from "@/lib/auth";
 import { getProductionSettings, listCatalogue } from "@/lib/catalog";
+import { PRODUCTION_DETAILS } from "@/lib/features";
 import { canEditProduction } from "@/lib/roles";
 import { ProductionEditor, type Entry } from "./production-editor";
 
@@ -47,11 +48,12 @@ export default function ProductionPage() {
       </div>
       <h1 className="mt-3 text-3xl font-semibold tracking-tight">Производство</h1>
       <p className="mt-2 max-w-3xl text-sm text-muted-foreground">
-        Материалы, кромка, фурнитура и правила сборки вашего цеха. Расчёт деталей проекта использует только эти
-        данные: в приложении нет заранее заданных толщин, зазоров и правил — их вводит технолог.
+        {PRODUCTION_DETAILS
+          ? "Материалы, кромка, фурнитура и правила сборки вашего цеха. Расчёт деталей проекта использует только эти данные: в приложении нет заранее заданных толщин, зазоров и правил — их вводит технолог."
+          : "Листовые материалы (ЛДСП, МДФ, ХДФ, фанера) с размерами листа. Цены — на странице «Прайс»."}
       </p>
       <Link href="/production/prices" className="mt-2 inline-block text-sm underline" data-testid="link-prices">
-        Прайс: цены материалов, кромки, фурнитуры и услуг →
+        {PRODUCTION_DETAILS ? "Прайс: цены материалов, кромки, фурнитуры и услуг →" : "Прайс: цены материалов и коэффициент →"}
       </Link>
       <Suspense fallback={<p className="mt-6 text-sm text-muted-foreground">Загрузка…</p>}>
         <Content />

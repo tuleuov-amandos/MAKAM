@@ -38,6 +38,9 @@ jobs:
       DATABASE_URL: postgresql://makam:makam@localhost:5432/makam?schema=public
       DIRECT_URL: postgresql://makam:makam@localhost:5432/makam?schema=public
       NEXT_TELEMETRY_DISABLED: "1"
+      # The full production calculation (assembly, cutting) is hidden by default;
+      # CI builds with it on so its tests keep running.
+      NEXT_PUBLIC_PRODUCTION_DETAILS: "1"
 
     steps:
       - uses: actions/checkout@v4

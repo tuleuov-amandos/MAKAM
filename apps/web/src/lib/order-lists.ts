@@ -1,4 +1,4 @@
-import { cutSize, type Calculation, type Catalogue, type MaterialCutting } from "@makam/calculation-engine";
+import { cutSize, type Calculation, type Catalogue, type EstimateLine, type MaterialCutting } from "@makam/calculation-engine";
 
 /** Number with a decimal comma, as in Russian documents. */
 const num = (n: number) => String(n).replace(".", ",");
@@ -51,4 +51,17 @@ export function cutListText(calculation: Calculation, catalogue: Catalogue, subt
     rows.push([p.name, size.length, size.width, p.quantity, p.materialName, p.cabinet].join("\t"));
   }
   return rows.join("\n");
+}
+
+/** Plain-text list of sheet materials from the quick estimate by area (for a supplier or a note). */
+export function estimateText(projectName: string, lines: readonly EstimateLine[], wastePercent: number): string {
+  const out = [`Список материалов — ${projectName}`, `(по площади деталей + ${wastePercent}% на отход)`, ""];
+  for (const l of lines) {
+    out.push(
+      l.sheets !== null && l.sheet
+        ? `- ${l.name}: ${l.sheets} л. ${l.sheet.length}×${l.sheet.width} мм (${num(l.area)} м²)`
+        : `- ${l.name}: ${num(l.area)} м²`,
+    );
+  }
+  return out.join("\n");
 }

@@ -85,3 +85,14 @@ describe("order lists", () => {
     expect(cutListText(calculation, catalogue, false).split("\n")[1]).toBe("Боковина\t720\t560\t2\tЛДСП 16\t1. Нижний шкаф");
   });
 });
+
+describe("estimateText", () => {
+  it("sheets where the size is known, m² otherwise", async () => {
+    const { estimateText } = await import("./order-lists");
+    const text = estimateText("Кухня", [
+      { materialId: "m", name: "ЛДСП 16", partsArea: 9.072, area: 10.886, sheets: 2, sheet: { length: 2800, width: 2070 } },
+      { materialId: "f", name: "МДФ 18", partsArea: 0.432, area: 0.518, sheets: null, sheet: null },
+    ], 20);
+    expect(text).toBe("Список материалов — Кухня\n(по площади деталей + 20% на отход)\n\n- ЛДСП 16: 2 л. 2800×2070 мм (10,886 м²)\n- МДФ 18: 0,518 м²");
+  });
+});

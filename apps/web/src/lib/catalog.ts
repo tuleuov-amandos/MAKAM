@@ -19,11 +19,12 @@ function db() {
 const name = z.string().trim().min(1, "Введите название").max(120, "Слишком длинное название");
 const mm = (max: number) => z.number().int("Целое число миллиметров").min(1, "Больше 0").max(max);
 
-export const MATERIAL_KINDS = ["chipboard", "mdf", "hdf", "worktop", "other"] as const;
+export const MATERIAL_KINDS = ["chipboard", "mdf", "hdf", "plywood", "worktop", "other"] as const;
 export const MATERIAL_KIND_NAMES: Record<(typeof MATERIAL_KINDS)[number], string> = {
   chipboard: "ЛДСП",
   mdf: "МДФ",
   hdf: "ХДФ",
+  plywood: "Фанера",
   worktop: "Столешница",
   other: "Другое",
 };

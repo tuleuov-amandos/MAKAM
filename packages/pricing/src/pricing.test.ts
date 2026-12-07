@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { calculatePrice, emptyPriceList, priceListSchema, type PriceList, type Quantities } from "./pricing";
+import { calculatePrice, emptyEstimate, emptyPriceList, priceListSchema, type PriceList, type Quantities } from "./pricing";
 
 // Test input (not real prices).
 const q: Quantities = {
@@ -18,6 +18,7 @@ const list: PriceList = {
   materials: { ldsp: { perSheet: 25_000, perSquareMeter: 4_500 }, hdf: { perSheet: 6_000, perSquareMeter: 1_100 } },
   edgeBands: { pvc: 150 },
   hardware: { hinge: 900, slide: 5_000, "slide:500 мм": 6_500 },
+  estimate: emptyEstimate(),
   kitchenTariff: null,
 };
 
@@ -55,7 +56,7 @@ describe("calculatePrice", () => {
 
   it("price lists saved before the coefficient keep their prices", () => {
     const old = { markupPercent: 30, materials: { ldsp: { perSheet: 25_000, perSquareMeter: null } }, edgeBands: {}, hardware: {}, services: {} };
-    expect(priceListSchema.parse(old)).toEqual({ kitchenTariff: null, coefficient: null, materials: { ldsp: { perSheet: 25_000, perSquareMeter: null } }, edgeBands: {}, hardware: {} });
+    expect(priceListSchema.parse(old)).toEqual({ estimate: emptyEstimate(), kitchenTariff: null, coefficient: null, materials: { ldsp: { perSheet: 25_000, perSquareMeter: null } }, edgeBands: {}, hardware: {} });
     expect(priceListSchema.safeParse({ ...list, coefficient: 0.5 }).success).toBe(false);
     expect(priceListSchema.safeParse({ ...list, coefficient: 2.555 }).success).toBe(false);
   });

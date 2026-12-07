@@ -5,6 +5,7 @@ import { Fragment, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
+import { PRODUCTION_DETAILS } from "@/lib/features";
 import { MaterialImport } from "./material-import";
 
 /**
@@ -19,6 +20,7 @@ const MATERIAL_KINDS = [
   ["chipboard", "ЛДСП"],
   ["mdf", "МДФ"],
   ["hdf", "ХДФ"],
+  ["plywood", "Фанера"],
   ["worktop", "Столешница"],
   ["other", "Другое"],
 ] as const;
@@ -556,13 +558,13 @@ export function ProductionEditor({ initial, initialSettings }: { initial: Record
 
   return (
     <>
-      {(["materials", "edge-bands", "hardware"] as const).map((name) => (
+      {(PRODUCTION_DETAILS ? (["materials", "edge-bands", "hardware"] as const) : (["materials"] as const)).map((name) => (
         <Fragment key={name}>
           <CatalogueSection name={name} entries={catalogues[name]} onChange={() => void reload(name)} />
           {name === "materials" && <MaterialImport onDone={() => void reload("materials")} />}
         </Fragment>
       ))}
-      <SettingsSection catalogues={catalogues} initial={initialSettings} />
+      {PRODUCTION_DETAILS && <SettingsSection catalogues={catalogues} initial={initialSettings} />}
     </>
   );
 }

@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { parseMaterialTable } from "@/lib/material-import";
 
-const KIND = { chipboard: "ЛДСП", mdf: "МДФ", hdf: "ХДФ", worktop: "Столешница", other: "Другое" } as const;
+const KIND = { chipboard: "ЛДСП", mdf: "МДФ", hdf: "ХДФ", plywood: "Фанера", worktop: "Столешница", other: "Другое" } as const;
 const fmt = (n: number) => n.toLocaleString("ru-RU");
 
 /**
@@ -49,7 +49,7 @@ export function MaterialImport({ onDone }: { onDone: () => void }) {
       <summary className="cursor-pointer font-semibold">Загрузить материалы с ценами из таблицы (Excel, CSV)</summary>
       <p className="mt-2 text-sm text-muted-foreground">
         Скопируйте таблицу из Excel вместе со строкой заголовков и вставьте сюда, или выберите файл CSV. Столбцы:{" "}
-        <b>Тип</b> (ЛДСП, МДФ, ХДФ, Столешница), <b>Название</b>, Производитель, Артикул, Длина, Ширина, <b>Толщина</b> (мм),
+        <b>Тип</b> (ЛДСП, МДФ, ХДФ, Фанера, Столешница), <b>Название</b>, Производитель, Артикул, Длина, Ширина, <b>Толщина</b> (мм),
         Цена (₸ за лист), Текстура (да/нет). Материал с тем же артикулом (или названием) обновляется; цены попадают в
         активный прайс.
       </p>

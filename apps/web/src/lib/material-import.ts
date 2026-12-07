@@ -2,12 +2,12 @@
  * Materials with sheet prices from a table pasted from Excel (tab-separated)
  * or a CSV file (`;` or `,`). The first row names the columns; their order is
  * free. Recognised columns (case and spaces ignored):
- *   Тип (ЛДСП, МДФ, ХДФ, Столешница, Другое), Название, Производитель, Артикул,
+ *   Тип (ЛДСП, МДФ, ХДФ, Фанера, Столешница, Другое), Название, Производитель, Артикул,
  *   Длина, Ширина, Толщина (мм), Цена (₸ за лист), Текстура (да/нет).
  * Тип, Название, Толщина are required; the rest may be empty.
  */
 /** Same values as MATERIAL_KINDS in catalog.ts (that module is server-only). */
-export type MaterialKind = "chipboard" | "mdf" | "hdf" | "worktop" | "other";
+export type MaterialKind = "chipboard" | "mdf" | "hdf" | "plywood" | "worktop" | "other";
 
 export interface MaterialRow {
   line: number;
@@ -34,6 +34,7 @@ const KIND_WORDS: Record<string, MaterialKind> = {
   мдф: "mdf",
   хдф: "hdf",
   двп: "hdf",
+  фанера: "plywood",
   столешница: "worktop",
   другое: "other",
 };
@@ -106,7 +107,7 @@ export function parseMaterialTable(text: string): ParsedMaterials {
     const get = (col: Column) => (index[col] >= 0 ? (c[index[col]] ?? "") : "");
     const problems: string[] = [];
     const kind = KIND_WORDS[norm(get("kind"))];
-    if (!kind) problems.push(`тип «${get("kind")}» — нужен ЛДСП, МДФ, ХДФ, Столешница или Другое`);
+    if (!kind) problems.push(`тип «${get("kind")}» — нужен ЛДСП, МДФ, ХДФ, Фанера, Столешница или Другое`);
     const name = get("name");
     if (!name) problems.push("нет названия");
     else if (name.length > 120) problems.push("название длиннее 120 символов");

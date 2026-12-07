@@ -475,9 +475,6 @@ test("production settings, then the parts list of a project with a correction", 
   const { project: summary } = await created.json();
   const { project } = await (await request.get(`/api/projects/${summary.id}`)).json();
   await page.goto(`/projects/${project.id}`);
-  // The editor shows the materials of the design live, from the same calculation.
-  await page.getByTestId("rail-materials").click();
-  await expect(page.getByTestId("materials-sheets")).toContainText(`${tag} ЛДСП`);
   await page.getByTestId("open-calculation").click();
   await expect(page).toHaveURL(new RegExp(`/projects/${project.id}/calculation$`));
   await expect(page.getByTestId("summary-materials")).toContainText(`${tag} ЛДСП`);
@@ -517,6 +514,11 @@ test("production settings, then the parts list of a project with a correction", 
   await page.locator("#price-list").selectOption(priceList.id);
   await page.getByLabel(`${tag} ЛДСП: цена за лист`).fill("25000");
   await page.getByLabel("Коэффициент").fill("2,5");
+  // Materials of the quick estimate by area: carcass, fronts, backs and the waste share.
+  await page.locator("#estimate-carcass").selectOption({ label: `${tag} ЛДСП` });
+  await page.locator("#estimate-front").selectOption({ label: `${tag} МДФ` });
+  await page.locator("#estimate-back").selectOption({ label: `${tag} ХДФ` });
+  await page.locator("#estimate-waste").fill("20");
   // Makam's tariffs from the price file of the earlier calculator (cost = price × 0.4).
   const legacy = {
     margin: 0.6,
@@ -538,6 +540,10 @@ test("production settings, then the parts list of a project with a correction", 
   const nbsp = (n: number) => n.toLocaleString("ru-RU");
   // The quick price in the editor: running metres of the lower cabinets × 290 000, tall fronts × 130 000 per m².
   await page.goto(`/projects/${project.id}`);
+  // The materials of the design by area, live: sheets of ЛДСП priced, МДФ and ХДФ without a price.
+  await page.getByTestId("rail-materials").click();
+  await expect(page.getByTestId("materials-sheets")).toContainText(`${tag} ЛДСП`);
+  await expect(page.getByTestId("materials-price")).toContainText(`${tag} МДФ`);
   await page.getByTestId("rail-price").click();
   await page.getByTestId("quote-material-painted").click();
   type Item = { kind: string; width: number; height: number };
@@ -624,7 +630,7 @@ test("materials with sheet prices from a table", async ({ page, request, browser
   // Writes to the company's active price list: run in one browser only.
   test.skip(browserName !== "chromium" || isMobile, "shared price list");
   const tag = `E2E импорт ${Date.now()}`;
-  const csv = `Тип;Название;Производитель;Артикул;Длина;Ширина;Толщина;Цена;Текстура\r\nЛДСП;${tag} Дуб;Ультрадекор;${tag}-1;2800;2070;16;19 400;да\r\nФанера;плохая;;;;;16;;\r\n`;
+  const csv = `Тип;Название;Производитель;Артикул;Длина;Ширина;Толщина;Цена;Текстура\r\nЛДСП;${tag} Дуб;Ультрадекор;${tag}-1;2800;2070;16;19 400;да\r\nСтекло;плохая;;;;;16;;\r\n`;
   await page.goto("/production");
   await page.getByTestId("material-import").locator("summary").click();
   await page.getByTestId("material-import-file").setInputFiles({ name: "m.csv", mimeType: "text/csv", buffer: Buffer.from(csv) });

@@ -34,13 +34,28 @@ export const priceListSchema = z.object({
   edgeBands: z.record(z.string(), tenge),
   /** Key: hardware id, or `<hardware id>:<variant>` for a variant. */
   hardware: z.record(z.string(), tenge),
+  /** Materials of the quick estimate by area (see calculation-engine estimate.ts); null until chosen. */
+  estimate: z
+    .object({
+      carcass: z.string().nullable(),
+      front: z.string().nullable(),
+      back: z.string().nullable(),
+      worktop: z.string().nullable(),
+      plinth: z.string().nullable(),
+      wastePercent: z.number().int("Процент отхода — целое число").min(0).max(100).nullable(),
+    })
+    .default({ carcass: null, front: null, back: null, worktop: null, plinth: null, wastePercent: null }),
   /** Makam's client tariffs for a quick kitchen price (see tariff.ts); null until entered. */
   kitchenTariff: kitchenTariffSchema.nullable().default(null),
 });
 export type PriceList = z.infer<typeof priceListSchema>;
 
 export function emptyPriceList(): PriceList {
-  return { coefficient: null, materials: {}, edgeBands: {}, hardware: {}, kitchenTariff: null };
+  return { coefficient: null, materials: {}, edgeBands: {}, hardware: {}, estimate: emptyEstimate(), kitchenTariff: null };
+}
+
+export function emptyEstimate(): PriceList["estimate"] {
+  return { carcass: null, front: null, back: null, worktop: null, plinth: null, wastePercent: null };
 }
 
 export interface Quantities {
