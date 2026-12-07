@@ -19,6 +19,7 @@ function box(over: Partial<PlacedItem> = {}): PlacedItem {
     depth: 560,
     height: 720,
     elevation: 100,
+    config: null,
     ...over,
   };
 }

@@ -1,4 +1,4 @@
-import { PROJECT_SCHEMA_VERSION, projectDocumentSchema, type ProjectDocument } from "./project";
+import { DEFAULT_FINISHES, PROJECT_SCHEMA_VERSION, projectDocumentSchema, type ProjectDocument } from "./project";
 
 /**
  * Upgrades a stored project document to the current format.
@@ -10,7 +10,16 @@ import { PROJECT_SCHEMA_VERSION, projectDocumentSchema, type ProjectDocument } f
 type Migration = (doc: Record<string, unknown>) => Record<string, unknown>;
 
 const MIGRATIONS: Record<number, Migration> = {
-  // 1: (doc) => ({ ...doc, schemaVersion: 2, ... }),
+  // v1 → v2 (stage 2): cabinet parameters and project finishes. Existing items
+  // stay plain dimensioned boxes (config: null) — nothing is guessed about them.
+  1: (doc) => ({
+    ...doc,
+    schemaVersion: 2,
+    items: Array.isArray(doc.items)
+      ? doc.items.map((item) => (typeof item === "object" && item !== null ? { ...item, config: null } : item))
+      : doc.items,
+    finishes: { ...DEFAULT_FINISHES },
+  }),
 };
 
 export class ProjectMigrationError extends Error {}

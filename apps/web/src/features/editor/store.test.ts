@@ -14,6 +14,7 @@ const box = (id: string, x: number): PlacedItem => ({
   depth: 560,
   height: 720,
   elevation: 100,
+  config: null,
 });
 
 function setup() {

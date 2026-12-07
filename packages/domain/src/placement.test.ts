@@ -15,6 +15,7 @@ const base = (id: string): PlacedItem => ({
   depth: 560,
   height: 720,
   elevation: 100,
+  config: null,
 });
 
 describe("findFreePlacement", () => {

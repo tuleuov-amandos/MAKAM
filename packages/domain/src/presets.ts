@@ -48,5 +48,6 @@ export function itemFromPreset(preset: ItemPreset, at: { x: number; y: number },
     depth: preset.depth,
     height: preset.height,
     elevation: preset.elevation,
+    config: null,
   };
 }

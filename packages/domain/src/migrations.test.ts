@@ -1,0 +1,65 @@
+import { describe, expect, it } from "vitest";
+import { migrateProjectDocument, ProjectMigrationError } from "./migrations";
+import { createEmptyProject, DEFAULT_FINISHES, PROJECT_SCHEMA_VERSION } from "./project";
+
+const clone = <T,>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
+
+/** A project as stage 1 (format v1) stored it. */
+const v1Document = {
+  schemaVersion: 1,
+  room: {
+    vertices: [
+      { x: 0, y: 0 },
+      { x: 3000, y: 0 },
+      { x: 3000, y: 2500 },
+      { x: 0, y: 2500 },
+    ],
+    wallThickness: 100,
+    height: 2700,
+    openings: [{ id: "op1", kind: "window", wallIndex: 0, offset: 900, width: 1200, elevation: 850, height: 1400 }],
+  },
+  items: [
+    {
+      id: "it1",
+      catalogId: null,
+      name: "Нижний модуль",
+      kind: "base",
+      x: 300,
+      y: 280,
+      rotation: 0,
+      width: 600,
+      depth: 560,
+      height: 720,
+      elevation: 100,
+    },
+  ],
+  view: { gridSize: 50, showGrid: true, snapToGrid: true, snapToWalls: true, snapToObjects: true },
+};
+
+describe("migrateProjectDocument", () => {
+  it("upgrades a v1 document to the current format", () => {
+    const doc = migrateProjectDocument(clone(v1Document));
+    expect(doc.schemaVersion).toBe(PROJECT_SCHEMA_VERSION);
+    expect(doc.finishes).toEqual(DEFAULT_FINISHES);
+  });
+  it("keeps v1 items as plain boxes and keeps all their data", () => {
+    const doc = migrateProjectDocument(clone(v1Document));
+    expect(doc.items).toEqual([{ ...v1Document.items[0], config: null }]);
+    expect(doc.room).toEqual(v1Document.room);
+    expect(doc.view).toEqual(v1Document.view);
+  });
+  it("accepts a current document unchanged", () => {
+    const doc = createEmptyProject();
+    expect(migrateProjectDocument(clone(doc))).toEqual(doc);
+  });
+  it("refuses documents from a newer app version", () => {
+    expect(() => migrateProjectDocument({ ...createEmptyProject(), schemaVersion: PROJECT_SCHEMA_VERSION + 1 })).toThrow(
+      ProjectMigrationError,
+    );
+  });
+  it("rejects an invalid cabinet config", () => {
+    const doc = createEmptyProject();
+    const item = { ...v1Document.items[0], config: { front: "door-left", drawerCount: 0, shelves: 1, frontFinish: null, carcassFinish: null } };
+    expect(() => migrateProjectDocument({ ...doc, items: [item] })).toThrow(ProjectMigrationError);
+  });
+});

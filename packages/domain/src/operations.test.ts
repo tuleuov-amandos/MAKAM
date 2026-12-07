@@ -13,7 +13,7 @@ import {
 import { createEmptyProject, type PlacedItem, type ProjectDocument } from "./project";
 
 function box(id: string, x: number, y = 280): PlacedItem {
-  return { id, catalogId: null, name: id, kind: "base", x, y, rotation: 0, width: 600, depth: 560, height: 720, elevation: 100 };
+  return { id, catalogId: null, name: id, kind: "base", x, y, rotation: 0, width: 600, depth: 560, height: 720, elevation: 100, config: null };
 }
 
 const base = (): ProjectDocument => addItems(createEmptyProject(), [box("a", 300), box("b", 900), box("c", 1500)]);
