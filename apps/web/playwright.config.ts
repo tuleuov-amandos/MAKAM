@@ -1,4 +1,5 @@
 import { defineConfig, devices } from "@playwright/test";
+import { STORAGE_STATE as storageState } from "./e2e/auth-state";
 
 // Chromium drops non-ASCII download file names ("Кухня.xlsx" → "download")
 // when the locale is not UTF-8, as in bare containers. Browsers inherit this.
@@ -15,10 +16,14 @@ export default defineConfig({
   reporter: process.env.CI ? "github" : "list",
   use: { baseURL, trace: "off" },
   projects: [
-    { name: "chromium", use: { ...devices["Desktop Chrome"] } },
-    { name: "mobile", use: { ...devices["Pixel 7"] } },
+    // Signs in the e2e user; the other projects start signed in (see e2e/auth.setup.ts).
+    { name: "setup", testMatch: /auth\.setup\.ts/ },
+    { name: "chromium", use: { ...devices["Desktop Chrome"], storageState }, dependencies: ["setup"] },
+    { name: "mobile", use: { ...devices["Pixel 7"], storageState }, dependencies: ["setup"] },
     // Safari engine; CI installs it and sets E2E_WEBKIT=1.
-    ...(process.env.E2E_WEBKIT === "1" ? [{ name: "webkit", use: { ...devices["Desktop Safari"] } }] : []),
+    ...(process.env.E2E_WEBKIT === "1"
+      ? [{ name: "webkit", use: { ...devices["Desktop Safari"], storageState }, dependencies: ["setup"] }]
+      : []),
   ],
   webServer: process.env.E2E_BASE_URL
     ? undefined

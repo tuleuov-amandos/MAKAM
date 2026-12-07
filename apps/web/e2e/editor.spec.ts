@@ -537,12 +537,11 @@ test("production settings, then the parts list of a project with a correction", 
 });
 
 test("export the plan and 3D as PNG, the project as JSON, and import it back", async ({ page, request }) => {
-  await page.goto("/projects");
-  await page.getByLabel("Название").fill("E2E экспорт");
-  await page.getByTestId("kitchen-layout-straight").click();
-  await page.getByTestId("create-project-submit").click();
-  await expect(page).toHaveURL(/\/projects\/[^/]+$/);
-  const id = page.url().split("/").pop()!;
+  const created = await request.post("/api/projects", {
+    data: { name: "E2E экспорт", template: { type: "rectangle", width: 3600, depth: 3000 }, kitchen: "straight" },
+  });
+  const id = (await created.json()).project.id as string;
+  await page.goto(`/projects/${id}`);
   await expect(page.getByTestId("plan-canvas")).toBeVisible();
 
   const png = async (item: string) => {
@@ -550,7 +549,8 @@ test("export the plan and 3D as PNG, the project as JSON, and import it back", a
     const [d] = await Promise.all([page.waitForEvent("download"), page.getByTestId(item).click()]);
     const bytes = readFileSync((await d.path())!);
     expect(bytes.subarray(1, 4).toString()).toBe("PNG");
-    return d.suggestedFilename();
+    // WebKit puts "_" for spaces in suggested names.
+    return d.suggestedFilename().replace(/_/g, " ");
   };
   expect(await png("export-png-plan")).toBe("E2E экспорт — план.png");
   await page.getByTestId("view-split").click();

@@ -46,6 +46,8 @@ next-env.d.ts
 # playwright
 test-results/
 playwright-report/
+# e2e sign-in state (test user of the local/CI database)
+**/playwright/.auth/
 
 # prisma generated client
 apps/web/src/generated/
