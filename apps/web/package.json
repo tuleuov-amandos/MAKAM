@@ -20,6 +20,8 @@
   "dependencies": {
     "@makam/cabinet-library": "*",
     "@makam/calculation-engine": "*",
+    "@makam/cutting-optimizer": "*",
+    "@makam/pricing": "*",
     "@makam/domain": "*",
     "@prisma/adapter-pg": "7.10.1",
     "@prisma/client": "7.10.1",

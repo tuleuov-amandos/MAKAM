@@ -51,6 +51,8 @@ model Material {
   /// Sheet size, mm (for cutting, Этап 4); null if not set yet.
   sheetLength Int?
   sheetWidth  Int?
+  /// Has a grain direction (texture): parts are not turned on the sheet when cutting.
+  grain       Boolean  @default(false)
   archived    Boolean  @default(false)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
@@ -88,5 +90,17 @@ model Hardware {
 model ProductionSettings {
   id        String   @id
   settings  Json
+  updatedAt DateTime @updatedAt
+}
+
+/// A price list (Этап 4): prices in KZT (whole tenge) for catalogue entries and
+/// services, and the markup. One list is active; companies get their own lists in Этап 5.
+/// `prices` follows priceListSchema (packages/pricing).
+model PriceList {
+  id        String   @id @default(cuid())
+  name      String
+  active    Boolean  @default(false)
+  prices    Json
+  createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 }

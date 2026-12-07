@@ -44,6 +44,7 @@ export const materialInputSchema = z.object({
   thickness: mm(200),
   sheetLength: mm(10_000).nullable().default(null),
   sheetWidth: mm(10_000).nullable().default(null),
+  grain: z.boolean().default(false),
 });
 export const edgeBandInputSchema = z.object({
   name,
@@ -115,8 +116,15 @@ export async function getCatalogue(): Promise<Catalogue> {
     client.hardware.findMany({ where, orderBy: { name: "asc" } }),
   ]);
   return {
-    materials: materials.map((m) => ({ id: m.id, name: m.name, thickness: m.thickness })),
-    edgeBands: edgeBands.map((e) => ({ id: e.id, name: e.name })),
+    materials: materials.map((m) => ({
+      id: m.id,
+      name: m.name,
+      thickness: m.thickness,
+      sheetLength: m.sheetLength,
+      sheetWidth: m.sheetWidth,
+      grain: m.grain,
+    })),
+    edgeBands: edgeBands.map((e) => ({ id: e.id, name: e.name, thicknessTenthMm: e.thicknessTenthMm })),
     hardware: hardware.map((h) => ({ id: h.id, name: h.name, unit: h.unit })),
   };
 }

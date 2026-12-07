@@ -1,12 +1,15 @@
 "use client";
 
-import { calculateProject, type Catalogue, type PartLine } from "@makam/calculation-engine";
+import { calculateProject, checkSettings, cuttingPlan, projectQuantities, type Catalogue, type PartLine } from "@makam/calculation-engine";
+import { calculatePrice } from "@makam/pricing";
 import { newId, type CalculationAdjustments, type PartOverride, type ProjectDocument } from "@makam/domain";
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import type { PriceListRecord } from "@/lib/prices";
 import { cn } from "@/lib/utils";
+import { CostSection, CuttingSection } from "./cutting-and-cost";
 
 interface ProjectProps {
   id: string;
@@ -60,7 +63,17 @@ function NumberCell({ value, onCommit, label, min = 1 }: { value: number; onComm
   );
 }
 
-export function CalculationView({ project, catalogue, settings }: { project: ProjectProps; catalogue: Catalogue; settings: unknown }) {
+export function CalculationView({
+  project,
+  catalogue,
+  settings,
+  priceList,
+}: {
+  project: ProjectProps;
+  catalogue: Catalogue;
+  settings: unknown;
+  priceList: PriceListRecord | null;
+}) {
   const [doc, setDoc] = useState(project.document);
   const [baseUpdatedAt, setBaseUpdatedAt] = useState(project.updatedAt);
   const [dirty, setDirty] = useState(false);
@@ -166,6 +179,9 @@ export function CalculationView({ project, catalogue, settings }: { project: Pro
   }
 
   const { parts, hardware, problems, summary } = result.calculation;
+  const valid = checkSettings(settings, catalogue).settings!;
+  const plan = cuttingPlan(result.calculation, catalogue, valid);
+  const price = priceList ? calculatePrice(projectQuantities(result.calculation, plan), priceList.prices) : null;
   return (
     <>
       {header}
@@ -408,6 +424,8 @@ export function CalculationView({ project, catalogue, settings }: { project: Pro
           </Button>
         </div>
       </Block>
+      <CuttingSection plan={plan} />
+      <CostSection price={price} priceListName={priceList?.name ?? null} />
     </>
   );
 }

@@ -384,10 +384,11 @@ test("production settings, then the parts list of a project with a correction", 
     return (await res.json()).entry;
   };
   // Catalogue entries for this test (test input, not real production data).
-  const ldsp = await post("materials", { name: `${tag} ЛДСП`, kind: "chipboard", thickness: 16 });
-  await post("materials", { name: `${tag} ХДФ`, kind: "hdf", thickness: 3 });
-  await post("materials", { name: `${tag} МДФ`, kind: "mdf", thickness: 18 });
-  await post("materials", { name: `${tag} Столешница`, kind: "worktop", thickness: 38 });
+  const sheet = { sheetLength: 2800, sheetWidth: 2070 };
+  const ldsp = await post("materials", { name: `${tag} ЛДСП`, kind: "chipboard", thickness: 16, ...sheet });
+  await post("materials", { name: `${tag} ХДФ`, kind: "hdf", thickness: 3, ...sheet });
+  await post("materials", { name: `${tag} МДФ`, kind: "mdf", thickness: 18, ...sheet, grain: true });
+  await post("materials", { name: `${tag} Столешница`, kind: "worktop", thickness: 38, sheetLength: 3050, sheetWidth: 600 });
   await post("edge-bands", { name: `${tag} ПВХ 2`, thicknessTenthMm: 20, width: 22 });
   for (const [kind, name] of [
     ["hinge", "Петля"],
@@ -451,6 +452,8 @@ test("production settings, then the parts list of a project with a correction", 
   await page.locator('[id="s-edgeAllowance"]').fill("30");
   await page.locator("#s-hinges").fill("900:2, 1600:3, 2200:4");
   await page.locator("#s-slides").fill("300, 350, 400, 450, 500");
+  await page.locator('[id="s-cutting.kerf"]').fill("4");
+  await page.locator('[id="s-cutting.trim"]').fill("10");
   await page.getByTestId("save-production-settings").click();
   await expect(page.getByTestId("production-settings-message")).toHaveText("Сохранено");
 
@@ -487,6 +490,30 @@ test("production settings, then the parts list of a project with a correction", 
   await page.reload();
   await expect(page.getByTestId("part-worktop:1").getByLabel("Длина")).toHaveValue("1200");
   await expect(page.getByTestId("part-worktop:1").getByLabel("Количество")).toHaveValue("2");
+
+  // Cutting: every material has a layout. The 2400 × 600 countertop does not fit a 3050 × 600 sheet
+  // once 10 mm is trimmed from each edge (580 left), and this is reported.
+  await expect(page.getByTestId(`cutting-${ldsp.id}`).getByTestId("cutting-summary")).toContainText("листов:");
+  await expect(page.getByTestId("cutting")).toContainText("Не помещаются на лист");
+
+  // A price list with one price: the cost counts it and lists the rest as missing.
+  const priceRes = await request.post("/api/price-lists", { data: { name: `${tag} прайс` } });
+  const { priceList } = await priceRes.json();
+  await page.goto("/production/prices");
+  await page.locator("#price-list").selectOption(priceList.id);
+  await page.getByLabel(`${tag} ЛДСП: цена за лист`).fill("25000");
+  await page.getByLabel("Наценка, %").fill("10");
+  await page.getByTestId("save-prices").click();
+  await expect(page.getByTestId("prices-message")).toHaveText("Сохранено");
+  // The first list is active by itself; make sure this one is, whatever else the database holds.
+  expect((await request.patch(`/api/price-lists/${priceList.id}`, { data: { active: true } })).ok()).toBe(true);
+  await page.goto(`/projects/${project.id}/calculation`);
+  await expect(page.getByTestId("cost-missing")).toContainText(`${tag} МДФ`);
+  const sheets = Number((await page.getByTestId(`cutting-${ldsp.id}`).getByTestId("cutting-summary").innerText()).match(/листов: (\d+)/)![1]);
+  const cost = 25000 * sheets;
+  const nbsp = (n: number) => n.toLocaleString("ru-RU");
+  await expect(page.getByTestId("cost-total")).toHaveText(nbsp(cost));
+  await expect(page.getByTestId("price-total")).toHaveText(nbsp(Math.round(cost * 1.1)));
 
   // Archive this test's carcass material: the calculation explains it is gone.
   await request.patch(`/api/catalog/materials/${ldsp.id}`, { data: { archived: true } });

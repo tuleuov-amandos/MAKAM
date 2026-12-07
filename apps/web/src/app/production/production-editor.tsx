@@ -34,7 +34,7 @@ const HARDWARE_KINDS = [
 interface Field {
   key: string;
   label: string;
-  type: "text" | "int" | "tenths" | "select";
+  type: "text" | "int" | "tenths" | "select" | "bool";
   options?: readonly (readonly [string, string])[];
   optional?: boolean;
 }
@@ -46,6 +46,7 @@ const FIELDS: Record<CatalogueName, Field[]> = {
     { key: "thickness", label: "Толщина, мм", type: "int" },
     { key: "sheetLength", label: "Лист: длина, мм", type: "int", optional: true },
     { key: "sheetWidth", label: "Лист: ширина, мм", type: "int", optional: true },
+    { key: "grain", label: "Текстура (не поворачивать)", type: "bool" },
   ],
   "edge-bands": [
     { key: "name", label: "Название", type: "text" },
@@ -71,6 +72,7 @@ async function api(url: string, method: string, body?: unknown) {
 function display(f: Field, v: unknown): string {
   if (v === null || v === undefined) return "—";
   if (f.type === "tenths") return String(Number(v) / 10).replace(".", ",");
+  if (f.type === "bool") return v ? "да" : "нет";
   if (f.type === "select") return f.options?.find(([k]) => k === v)?.[1] ?? String(v);
   return String(v);
 }
@@ -93,7 +95,8 @@ function CatalogueSection({ name, entries, onChange }: { name: CatalogueName; en
     const body: Record<string, unknown> = {};
     for (const f of fields) {
       const raw = (draft[f.key] ?? (f.type === "select" ? f.options![0]![0] : "")).trim();
-      if (f.type === "text" || f.type === "select") body[f.key] = raw;
+      if (f.type === "bool") body[f.key] = raw === "true";
+      else if (f.type === "text" || f.type === "select") body[f.key] = raw;
       else if (raw === "" && f.optional) body[f.key] = null;
       else {
         const n = Number(raw.replace(",", "."));
@@ -164,7 +167,15 @@ function CatalogueSection({ name, entries, onChange }: { name: CatalogueName; en
               <label htmlFor={id} className="text-xs text-muted-foreground">
                 {f.label}
               </label>
-              {f.type === "select" ? (
+              {f.type === "bool" ? (
+                <input
+                  id={id}
+                  type="checkbox"
+                  className="size-5"
+                  checked={draft[f.key] === "true"}
+                  onChange={(e) => setDraft({ ...draft, [f.key]: String(e.target.checked) })}
+                />
+              ) : f.type === "select" ? (
                 <select
                   id={id}
                   className="h-9 rounded-md border bg-card px-2 text-sm"
@@ -213,6 +224,7 @@ type Settings = {
   legs: { count: number; wideFrom: number; wideCount: number };
   plinth: { floorClearance: number };
   edgeAllowance: number;
+  cutting?: { kerf: number; trim: number; subtractEdgeThickness: boolean };
 };
 
 /** Form values are kept as text keyed by dotted path, and converted on save. */
@@ -277,6 +289,9 @@ function toForm(s: unknown): Form {
   }
   const hinges = get(s, "hinges");
   f.hinges = Array.isArray(hinges) ? hinges.map((h) => `${h.upToHeight}:${h.count}`).join(", ") : "";
+  f["cutting.kerf"] = String(get(s, "cutting.kerf") ?? "");
+  f["cutting.trim"] = String(get(s, "cutting.trim") ?? "");
+  f["cutting.subtractEdgeThickness"] = String(get(s, "cutting.subtractEdgeThickness") ?? false);
   const slides = get(s, "drawer.slideLengths");
   f["drawer.slideLengths"] = Array.isArray(slides) ? slides.join(", ") : "";
   return f;
@@ -331,6 +346,17 @@ function fromForm(f: Form): { settings?: Settings; error?: string } {
     return { error: "Длины направляющих: целые числа через запятую" };
   }
   set("drawer.slideLengths", slides);
+  // Cutting is optional: both values or none.
+  const kerf = (f["cutting.kerf"] ?? "").trim();
+  const trim = (f["cutting.trim"] ?? "").trim();
+  if (kerf !== "" || trim !== "") {
+    const k = Number(kerf);
+    const t = Number(trim);
+    if (!Number.isInteger(k) || !Number.isInteger(t) || kerf === "" || trim === "" || k < 0 || t < 0) {
+      return { error: "Раскрой: пропил и обрезка — целые числа (или оставьте оба пустыми)" };
+    }
+    set("cutting", { kerf: k, trim: t, subtractEdgeThickness: f["cutting.subtractEdgeThickness"] === "true" });
+  }
   return { settings: out as Settings };
 }
 
@@ -470,6 +496,30 @@ function SettingsSection({ catalogues, initial }: { catalogues: Record<Catalogue
           </label>
           <Input id="s-slides" value={form["drawer.slideLengths"] ?? ""} onChange={(e) => upd("drawer.slideLengths")(e.target.value)} />
         </div>
+      </div>
+      <h3 className="mt-5 mb-2 text-sm font-semibold">Раскрой</h3>
+      <div className="grid items-end gap-2 sm:grid-cols-3">
+        <div className="grid gap-1">
+          <label htmlFor="s-cutting.kerf" className="text-xs text-muted-foreground">
+            Пропил (ширина реза)
+          </label>
+          <Input id="s-cutting.kerf" inputMode="numeric" value={form["cutting.kerf"] ?? ""} onChange={(e) => upd("cutting.kerf")(e.target.value)} />
+        </div>
+        <div className="grid gap-1">
+          <label htmlFor="s-cutting.trim" className="text-xs text-muted-foreground">
+            Обрезка края листа (с каждой стороны)
+          </label>
+          <Input id="s-cutting.trim" inputMode="numeric" value={form["cutting.trim"] ?? ""} onChange={(e) => upd("cutting.trim")(e.target.value)} />
+        </div>
+        <label className="flex items-center gap-2 pb-2 text-sm">
+          <input
+            type="checkbox"
+            className="size-4"
+            checked={form["cutting.subtractEdgeThickness"] === "true"}
+            onChange={(e) => upd("cutting.subtractEdgeThickness")(String(e.target.checked))}
+          />
+          Вычитать толщину кромки из размера распила
+        </label>
       </div>
       <div className="mt-4 flex items-center gap-3">
         <Button type="button" onClick={save} data-testid="save-production-settings">

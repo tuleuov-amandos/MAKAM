@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { getCatalogue, getProductionSettings } from "@/lib/catalog";
+import { getActivePriceList } from "@/lib/prices";
 import { getProject, HttpError } from "@/lib/projects";
 import { CalculationView } from "./calculation-view";
 
@@ -13,13 +14,13 @@ async function Content({ id }: { id: string }) {
   await connection();
   let data;
   try {
-    data = await Promise.all([getProject(id), getCatalogue(), getProductionSettings()]);
+    data = await Promise.all([getProject(id), getCatalogue(), getProductionSettings(), getActivePriceList()]);
   } catch (e) {
     if (e instanceof HttpError && e.status === 404) notFound();
     return <p className="text-destructive">{e instanceof HttpError ? e.message : "Не удалось открыть проект"}</p>;
   }
-  const [project, catalogue, settings] = data;
-  return <CalculationView project={project} catalogue={catalogue} settings={settings} />;
+  const [project, catalogue, settings, priceList] = data;
+  return <CalculationView project={project} catalogue={catalogue} settings={settings} priceList={priceList} />;
 }
 
 export default function CalculationPage({ params }: PageProps<"/projects/[id]/calculation">) {

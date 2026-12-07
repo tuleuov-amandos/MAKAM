@@ -35,6 +35,9 @@ export default function ProductionPage() {
         Материалы, кромка, фурнитура и правила сборки вашего цеха. Расчёт деталей проекта использует только эти
         данные: в приложении нет заранее заданных толщин, зазоров и правил — их вводит технолог.
       </p>
+      <Link href="/production/prices" className="mt-2 inline-block text-sm underline" data-testid="link-prices">
+        Прайс: цены материалов, кромки, фурнитуры и услуг →
+      </Link>
       <Suspense fallback={<p className="mt-6 text-sm text-muted-foreground">Загрузка…</p>}>
         <Content />
       </Suspense>
