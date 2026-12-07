@@ -23,6 +23,7 @@
     "@makam/cutting-optimizer": "*",
     "@makam/pricing": "*",
     "@makam/domain": "*",
+    "@makam/export": "*",
     "@prisma/adapter-pg": "7.10.1",
     "@prisma/client": "7.10.1",
     "@react-three/fiber": "^9.8.2",

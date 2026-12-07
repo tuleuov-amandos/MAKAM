@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
 
 // The editor needs a database; CI runs these with E2E_EXPECT_DATABASE=1.
@@ -515,6 +516,17 @@ test("production settings, then the parts list of a project with a correction", 
   await expect(page.getByTestId("cost-total")).toHaveText(nbsp(cost));
   await expect(page.getByTestId("price-total")).toHaveText(nbsp(Math.round(cost * 1.1)));
 
+  // Export: Excel (a ZIP container) and CSV of the parts list.
+  const [xlsx] = await Promise.all([page.waitForEvent("download"), page.getByTestId("export-xlsx").click()]);
+  expect(xlsx.suggestedFilename()).toMatch(/\.xlsx$/);
+  const xlsxBytes = readFileSync((await xlsx.path())!);
+  expect(xlsxBytes.subarray(0, 2).toString()).toBe("PK");
+  expect(xlsxBytes.toString("utf8")).toContain("Себестоимость");
+  const [csv] = await Promise.all([page.waitForEvent("download"), page.getByTestId("export-csv").click()]);
+  const csvText = readFileSync((await csv.path())!, "utf8");
+  expect(csvText.startsWith("\uFEFF№;Шкаф;Деталь;Материал;Длина, мм;Ширина, мм;Кол-во")).toBe(true);
+  expect(csvText).toContain(`${tag} ЛДСП`);
+
   // Archive this test's carcass material: the calculation explains it is gone.
   await request.patch(`/api/catalog/materials/${ldsp.id}`, { data: { archived: true } });
   await page.reload();
@@ -522,4 +534,47 @@ test("production settings, then the parts list of a project with a correction", 
 
   expect(errors).toEqual([]);
   expect((await request.delete(`/api/projects/${project.id}`)).status()).toBe(204);
+});
+
+test("export the plan and 3D as PNG, the project as JSON, and import it back", async ({ page, request }) => {
+  await page.goto("/projects");
+  await page.getByLabel("Название").fill("E2E экспорт");
+  await page.getByTestId("kitchen-layout-straight").click();
+  await page.getByTestId("create-project-submit").click();
+  await expect(page).toHaveURL(/\/projects\/[^/]+$/);
+  const id = page.url().split("/").pop()!;
+  await expect(page.getByTestId("plan-canvas")).toBeVisible();
+
+  const png = async (item: string) => {
+    await page.getByTestId("export-menu").locator("summary").click();
+    const [d] = await Promise.all([page.waitForEvent("download"), page.getByTestId(item).click()]);
+    const bytes = readFileSync((await d.path())!);
+    expect(bytes.subarray(1, 4).toString()).toBe("PNG");
+    return d.suggestedFilename();
+  };
+  expect(await png("export-png-plan")).toBe("E2E экспорт — план.png");
+  await page.getByTestId("view-split").click();
+  await expect(page.getByTestId("scene-3d")).toBeVisible();
+  expect(await png("export-png-3d")).toBe("E2E экспорт — 3D.png");
+
+  await page.getByTestId("export-menu").locator("summary").click();
+  const [json] = await Promise.all([page.waitForEvent("download"), page.getByTestId("export-json").click()]);
+  const file = JSON.parse(readFileSync((await json.path())!, "utf8"));
+  expect(file).toMatchObject({ format: "makam-project", name: "E2E экспорт" });
+
+  // Import creates a new project with the same document.
+  await page.goto("/projects");
+  await page.getByTestId("import-project-file").setInputFiles({ name: "p.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(file)) });
+  await expect(page).toHaveURL(/\/projects\/[^/]+$/);
+  const copy = page.url().split("/").pop()!;
+  expect(copy).not.toBe(id);
+  const { project } = await (await request.get(`/api/projects/${copy}`)).json();
+  expect(project.document.items).toEqual(file.document.items);
+
+  // Not a project file: explained, nothing created.
+  await page.goto("/projects");
+  await page.getByTestId("import-project-file").setInputFiles({ name: "x.json", mimeType: "application/json", buffer: Buffer.from('{"a":1}') });
+  await expect(page.getByTestId("import-project-error")).toHaveText("Это не файл проекта MAKAM");
+
+  for (const p of [id, copy]) expect((await request.delete(`/api/projects/${p}`)).status()).toBe(204);
 });

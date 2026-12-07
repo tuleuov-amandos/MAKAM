@@ -1,12 +1,14 @@
 "use client";
 
 import { calculateProject, checkSettings, cuttingPlan, projectQuantities, type Catalogue, type PartLine } from "@makam/calculation-engine";
+import { toCsv, toXlsx } from "@makam/export";
 import { calculatePrice } from "@makam/pricing";
 import { newId, type CalculationAdjustments, type PartOverride, type ProjectDocument } from "@makam/domain";
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { calculationTables, download, fileName } from "@/lib/export-tables";
 import type { PriceListRecord } from "@/lib/prices";
 import { cn } from "@/lib/utils";
 import { CostSection, CuttingSection } from "./cutting-and-cost";
@@ -50,7 +52,7 @@ function NumberCell({ value, onCommit, label, min = 1 }: { value: number; onComm
   return (
     <input
       aria-label={label}
-      className="h-7 w-20 rounded border bg-background px-1.5 text-right tabular-nums"
+      className="h-7 w-20 rounded border bg-background px-1.5 text-right tabular-nums print:border-0"
       inputMode="numeric"
       value={text ?? String(value)}
       onChange={(e) => setText(e.target.value)}
@@ -143,7 +145,7 @@ export function CalculationView({
   }
 
   const header = (
-    <div className="mt-3 flex flex-wrap items-center gap-3">
+    <div className="mt-3 flex flex-wrap items-center gap-3 print:hidden">
       <h1 className="text-2xl font-semibold tracking-tight">Расчёт: {project.name}</h1>
       {result.ok && (
         <div className="ml-auto flex items-center gap-3">
@@ -182,10 +184,31 @@ export function CalculationView({
   const valid = checkSettings(settings, catalogue).settings!;
   const plan = cuttingPlan(result.calculation, catalogue, valid);
   const price = priceList ? calculatePrice(projectQuantities(result.calculation, plan), priceList.prices) : null;
+  const tables = () => calculationTables(result.calculation, catalogue, plan, valid.cutting?.subtractEdgeThickness ?? null, price);
+  const XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
   return (
     <>
       {header}
-      <p className="mt-2 text-sm text-muted-foreground">
+      <h1 className="mt-3 hidden text-xl font-semibold print:block">Расчёт: {project.name}</h1>
+      <div className="mt-3 flex flex-wrap items-center gap-2 print:hidden" data-testid="export">
+        <span className="text-sm text-muted-foreground">Экспорт{dirty ? " (с несохранёнными корректировками)" : ""}:</span>
+        <Button size="sm" variant="outline" data-testid="export-xlsx" onClick={() => download(toXlsx(tables()), fileName(project.name, "xlsx"), XLSX)}>
+          Excel
+        </Button>
+        <Button
+          size="sm"
+          variant="outline"
+          title="Список деталей; разделитель «;»"
+          data-testid="export-csv"
+          onClick={() => download(toCsv(tables()[0]!), fileName(`${project.name} — детали`, "csv"), "text/csv;charset=utf-8")}
+        >
+          CSV (детали)
+        </Button>
+        <Button size="sm" variant="outline" title="Печать страницы; в окне печати можно выбрать «Сохранить как PDF»" onClick={() => window.print()}>
+          PDF / печать
+        </Button>
+      </div>
+      <p className="mt-2 text-sm text-muted-foreground print:hidden">
         Детали посчитаны по параметрам производства (страница «Производство») и формулам из docs/CALCULATION.md.
         Размеры — готовые (с кромкой); припуски на раскрой учитываются на этапе раскроя. Исправленные технологом строки
         отмечены.
@@ -305,7 +328,7 @@ export function CalculationView({
                       </>
                     )}
                     <td className="py-1 pr-2 text-xs text-muted-foreground">{edgeText(p, catalogue)}</td>
-                    <td className="py-1 text-right text-xs whitespace-nowrap">
+                    <td className="py-1 text-right text-xs whitespace-nowrap print:hidden">
                       {isExtra ? (
                         <button
                           type="button"
@@ -333,7 +356,7 @@ export function CalculationView({
             </tbody>
           </table>
         </div>
-        <div className="mt-4 grid grid-cols-2 items-end gap-2 sm:grid-cols-7" data-testid="add-extra-part">
+        <div className="mt-4 grid grid-cols-2 items-end gap-2 sm:grid-cols-7 print:hidden" data-testid="add-extra-part">
           <div className="col-span-2 grid gap-1">
             <label htmlFor="extra-name" className="text-xs text-muted-foreground">
               Добавить деталь
@@ -378,7 +401,7 @@ export function CalculationView({
                   )}{" "}
                   {h.unit}
                 </td>
-                <td className="py-1 text-right text-xs">
+                <td className="py-1 text-right text-xs print:hidden">
                   {h.extra ? (
                     <button
                       type="button"
@@ -399,7 +422,7 @@ export function CalculationView({
             ))}
           </tbody>
         </table>
-        <div className="mt-4 flex flex-wrap items-end gap-2">
+        <div className="mt-4 flex flex-wrap items-end gap-2 print:hidden">
           <select
             aria-label="Фурнитура"
             className="h-9 rounded-md border bg-card px-2 text-sm"

@@ -29,7 +29,7 @@ export default function CalculationPage({ params }: PageProps<"/projects/[id]/ca
       <Suspense fallback={<p className="text-sm text-muted-foreground">Загрузка…</p>}>
         {params.then(({ id }) => (
           <>
-            <Link href={`/projects/${id}`} className="text-sm text-muted-foreground hover:text-foreground">
+            <Link href={`/projects/${id}`} className="text-sm text-muted-foreground hover:text-foreground print:hidden">
               ← К редактору
             </Link>
             <Content id={id} />

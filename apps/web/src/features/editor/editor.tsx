@@ -7,7 +7,10 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useStore } from "zustand";
 import { Button } from "@/components/ui/button";
+import { download, fileName } from "@/lib/export-tables";
+import { toProjectFile } from "@/lib/project-file";
 import { cn } from "@/lib/utils";
+import { downloadUrl, planPng, scenePng } from "./export-image";
 import { IssuesPanel, PalettePanel, PropertiesPanel } from "./panels";
 import { clampScale, fitViewport, type Viewport } from "./viewport";
 import { createEditorStore, selectedItemIds } from "./store";
@@ -62,11 +65,14 @@ export function Editor({ project }: { project: EditorProject }) {
   const baseUpdatedAt = useRef(project.updatedAt);
   const [saveState, setSaveState] = useState<SaveState>({ kind: "idle" });
   const [message, setMessage] = useState<string | null>(null);
+
   const [viewport, setViewport] = useState<Viewport>({ scale: 0.2, x: 40, y: 40 });
   const [size, setSize] = useState({ width: 0, height: 0 });
   const [spacePressed, setSpacePressed] = useState(false);
   const [viewMode, setViewMode] = useState<ViewMode>("plan");
   const fitted = useRef(false);
+  const planRef = useRef<HTMLDivElement>(null);
+  const sceneRef = useRef<HTMLDivElement>(null);
   const showPlan = viewMode !== "3d";
 
   const issues = useMemo(() => validateProject(doc), [doc]);
@@ -220,6 +226,21 @@ export function Editor({ project }: { project: EditorProject }) {
           ? "Есть несохранённые изменения"
           : "Сохранено";
 
+  function runExport(id: "png-plan" | "png-3d" | "json") {
+    if (id === "json") {
+      download(toProjectFile(project.name, store.getState().doc), fileName(project.name, "json"), "application/json");
+      return;
+    }
+    const view = id === "png-plan" ? "plan" : "3d";
+    const root = view === "plan" ? planRef.current : sceneRef.current;
+    const url = root && (view === "plan" ? planPng(root) : scenePng(root));
+    if (!url) {
+      setMessage("Вид ещё не загружен");
+      return;
+    }
+    downloadUrl(url, fileName(`${project.name} — ${view === "plan" ? "план" : "3D"}`, "png"));
+  }
+
   return (
     <div className="flex h-dvh flex-col overflow-hidden bg-background">
       <header className="flex flex-wrap items-center gap-2 border-b px-3 py-2">
@@ -289,6 +310,31 @@ export function Editor({ project }: { project: EditorProject }) {
           >
             Расчёт
           </Button>
+          <details className="relative" data-testid="export-menu">
+            <summary className="flex h-8 cursor-pointer list-none items-center rounded-md border px-3 text-sm hover:bg-accent">Экспорт</summary>
+            <div className="absolute right-0 z-20 mt-1 grid w-48 gap-0.5 rounded-md border bg-card p-1 text-sm shadow-md">
+              {[
+                showPlan && { id: "png-plan" as const, label: "PNG — план" },
+                viewMode !== "plan" && { id: "png-3d" as const, label: "PNG — 3D" },
+                { id: "json" as const, label: "JSON — файл проекта" },
+              ]
+                .filter((x) => !!x)
+                .map((x) => (
+                  <button
+                    key={x.id}
+                    type="button"
+                    className="rounded px-2 py-1.5 text-left hover:bg-accent"
+                    data-testid={`export-${x.id}`}
+                    onClick={(e) => {
+                      runExport(x.id);
+                      e.currentTarget.closest("details")?.removeAttribute("open");
+                    }}
+                  >
+                    {x.label}
+                  </button>
+                ))}
+            </div>
+          </details>
           <Button size="sm" onClick={() => void save()} disabled={saveState.kind === "saving"} title="Ctrl+S" data-testid="save">
             Сохранить
           </Button>
@@ -307,7 +353,7 @@ export function Editor({ project }: { project: EditorProject }) {
           )}
         >
           {showPlan && (
-            <div className="relative min-h-0 min-w-0 flex-1">
+            <div className="relative min-h-0 min-w-0 flex-1" ref={planRef}>
               <PlanCanvas
                 store={store}
                 viewport={viewport}
@@ -319,7 +365,10 @@ export function Editor({ project }: { project: EditorProject }) {
             </div>
           )}
           {viewMode !== "plan" && (
-            <div className={cn("relative min-h-0 min-w-0 flex-1", viewMode === "split" ? "border-t lg:border-t-0 lg:border-l" : "")}>
+            <div
+              ref={sceneRef}
+              className={cn("relative min-h-0 min-w-0 flex-1", viewMode === "split" ? "border-t lg:border-t-0 lg:border-l" : "")}
+            >
               <Scene3D store={store} problemIds={problemIds} />
             </div>
           )}

@@ -72,6 +72,8 @@ export default function Scene3D({ store, problemIds }: { store: EditorStore; pro
       </button>
       <Canvas
         frameloop="demand"
+        // Keeps the last frame readable for the PNG export.
+        gl={{ preserveDrawingBuffer: true }}
         camera={{ fov: 45, near: 0.05, far: 200 }}
         onPointerMissed={(e) => {
           if (e.button === 0) store.getState().select({ type: "none" });

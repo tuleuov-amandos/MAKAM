@@ -4,6 +4,7 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { listProjects } from "@/lib/projects";
 import { CreateProjectForm } from "./create-project-form";
+import { ImportProject } from "./import-project";
 import { ProjectRow } from "./project-list";
 
 export const metadata: Metadata = { title: "Проекты — MAKAM Kitchen Studio" };
@@ -45,7 +46,10 @@ export default function ProjectsPage() {
         </Link>
       </div>
       <CreateProjectForm />
-      <h2 className="mt-10 mb-3 text-lg font-semibold">Мои проекты</h2>
+      <div className="mt-10 mb-3 flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-lg font-semibold">Мои проекты</h2>
+        <ImportProject />
+      </div>
       <Suspense fallback={<p className="text-sm text-muted-foreground">Загрузка…</p>}>
         <Projects />
       </Suspense>
