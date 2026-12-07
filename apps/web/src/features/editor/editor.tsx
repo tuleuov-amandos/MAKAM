@@ -3,6 +3,7 @@
 import { boundsOf, migrateProjectDocument, moveItems, outerOutline, validateProject, type ProjectDocument } from "@makam/domain";
 import dynamic from "next/dynamic";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useStore } from "zustand";
 import { Button } from "@/components/ui/button";
@@ -54,6 +55,7 @@ export function Editor({ project }: { project: EditorProject }) {
   const [store] = useState(() => createEditorStore(project.document));
   const doc = useStore(store, (s) => s.doc);
   const dirty = useStore(store, (s) => s.doc !== s.savedDoc);
+  const router = useRouter();
   const canUndo = useStore(store, (s) => s.past.length > 0);
   const canRedo = useStore(store, (s) => s.future.length > 0);
 
@@ -274,6 +276,19 @@ export function Editor({ project }: { project: EditorProject }) {
             </>
           )}
           <span className="mx-1 h-5 w-px bg-border" />
+          <Button
+            size="sm"
+            variant="outline"
+            title="Детали, кромка и фурнитура по параметрам производства"
+            data-testid="open-calculation"
+            onClick={async () => {
+              // Save first, so the calculation sees the current design.
+              if (dirty && !(await save())) return;
+              router.push(`/projects/${project.id}/calculation`);
+            }}
+          >
+            Расчёт
+          </Button>
           <Button size="sm" onClick={() => void save()} disabled={saveState.kind === "saving"} title="Ctrl+S" data-testid="save">
             Сохранить
           </Button>

@@ -7,7 +7,7 @@ const nextConfig: NextConfig = {
   // Vercel ignores this setting and uses its own output format.
   output: "standalone",
   // Workspace packages are shipped as TypeScript source.
-  transpilePackages: ["@makam/domain", "@makam/cabinet-library"],
+  transpilePackages: ["@makam/domain", "@makam/cabinet-library", "@makam/calculation-engine"],
   turbopack: {
     rules: {
       "*.css": {

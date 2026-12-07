@@ -352,18 +352,147 @@ test("a cabinet can be dragged in the 3D view", async ({ page, request, isMobile
   const box = (await scene.boundingBox())!;
   const cx = box.x + box.width / 2;
   const cy = box.y + box.height / 2;
-  // Drag the pantry to the left; retry while the scene is still starting up.
+  // Wait until the scene handles pointer events: clicking the pantry selects it.
   await expect(async () => {
-    await page.mouse.move(cx, cy);
-    await page.mouse.down();
-    await page.mouse.move(cx - 60, cy, { steps: 6 });
-    await page.mouse.move(cx - 120, cy, { steps: 6 });
-    await page.mouse.up();
-    const x = Number(await page.getByLabel("X центра").inputValue());
-    expect(x).toBeLessThan(1400);
+    await page.mouse.click(box.x + 10, box.y + box.height - 10);
+    await expect(page.getByTestId("cabinet-fields")).toHaveCount(0, { timeout: 1000 });
+    await page.mouse.click(cx, cy);
+    await expect(page.getByTestId("cabinet-fields")).toHaveCount(1, { timeout: 1000 });
   }).toPass();
+  // Drag the pantry to the left.
+  await page.mouse.move(cx, cy);
+  await page.mouse.down();
+  await page.mouse.move(cx - 60, cy, { steps: 6 });
+  await page.mouse.move(cx - 120, cy, { steps: 6 });
+  await page.mouse.up();
+  await expect.poll(async () => Number(await page.getByLabel("X центра").inputValue())).toBeLessThan(1400);
   // One drag is one undo step.
   await page.keyboard.press("Control+z");
   await expect(page.getByLabel("X центра")).toHaveValue("1500");
   expect((await request.delete(`/api/projects/${id}`)).status()).toBe(204);
+});
+
+test("production settings, then the parts list of a project with a correction", async ({ page, request, browserName, isMobile }) => {
+  // Production settings are one shared record: run this in one browser only.
+  test.skip(browserName !== "chromium" || isMobile, "shared settings record");
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  const tag = `E2E ${Date.now()}`;
+  const post = async (catalogue: string, data: object) => {
+    const res = await request.post(`/api/catalog/${catalogue}`, { data });
+    expect(res.status()).toBe(201);
+    return (await res.json()).entry;
+  };
+  // Catalogue entries for this test (test input, not real production data).
+  const ldsp = await post("materials", { name: `${tag} ЛДСП`, kind: "chipboard", thickness: 16 });
+  await post("materials", { name: `${tag} ХДФ`, kind: "hdf", thickness: 3 });
+  await post("materials", { name: `${tag} МДФ`, kind: "mdf", thickness: 18 });
+  await post("materials", { name: `${tag} Столешница`, kind: "worktop", thickness: 38 });
+  await post("edge-bands", { name: `${tag} ПВХ 2`, thicknessTenthMm: 20, width: 22 });
+  for (const [kind, name] of [
+    ["hinge", "Петля"],
+    ["slide", "Направляющие"],
+    ["leg", "Опора"],
+    ["shelf-support", "Полкодержатель"],
+    ["lift", "Подъёмник"],
+  ]) {
+    await post("hardware", { name: `${tag} ${name}`, kind, unit: "шт" });
+  }
+
+  await page.goto("/production");
+  // A new catalogue entry through the form.
+  await page.getByLabel("Название").first().fill(`${tag} ЛДСП белая`);
+  await page.locator("#materials-thickness").fill("16");
+  await page.getByTestId("add-materials").click();
+  await expect(page.getByTestId("catalogue-materials")).toContainText(`${tag} ЛДСП белая`);
+
+  const pick = (id: string, label: string) => page.locator(`[id="s-${id}"]`).selectOption({ label });
+  await pick("materials.carcass", `${tag} ЛДСП (16 мм)`);
+  await pick("materials.back", `${tag} ХДФ (3 мм)`);
+  await pick("materials.front", `${tag} МДФ (18 мм)`);
+  await pick("materials.drawerBox", `${tag} ЛДСП (16 мм)`);
+  await pick("materials.drawerBottom", `${tag} ХДФ (3 мм)`);
+  await pick("materials.worktop", `${tag} Столешница (38 мм)`);
+  await pick("materials.plinth", `${tag} ЛДСП (16 мм)`);
+  await pick("edges.visible", `${tag} ПВХ 2`);
+  await pick("edges.hidden", "Без кромки");
+  await pick("edges.front", `${tag} ПВХ 2`);
+  await pick("hardware.hinge", `${tag} Петля`);
+  await pick("hardware.slide", `${tag} Направляющие`);
+  await pick("hardware.leg", `${tag} Опора`);
+  await pick("hardware.shelfSupport", `${tag} Полкодержатель`);
+  await pick("hardware.handle", "Не входит в заказ");
+  await pick("hardware.lift", `${tag} Подъёмник`);
+  await page.locator("#s-assembly").selectOption("between-sides");
+  await page.locator("#s-baseTop").selectOption("rails");
+  await page.locator("#s-back").selectOption("overlay");
+  const numbers: Record<string, string> = {
+    "baseTop.railWidth": "100",
+    "back.inset": "2",
+    "back.grooveDepth": "8",
+    "back.grooveClearance": "2",
+    frontGap: "4",
+    "shelf.depthSetback": "20",
+    "shelf.widthClearance": "2",
+    "shelf.supportsPerShelf": "4",
+    "drawer.rearClearance": "10",
+    "drawer.sideClearance": "26",
+    "drawer.heightReduction": "60",
+    "legs.count": "4",
+    "legs.wideFrom": "1000",
+    "legs.wideCount": "6",
+    "plinth.floorClearance": "2",
+  };
+  for (const [path, v] of Object.entries(numbers)) await page.locator(`[id="s-${path}"]`).fill(v);
+  // A missing value is explained instead of saved.
+  await page.locator('[id="s-edgeAllowance"]').fill("");
+  await page.getByTestId("save-production-settings").click();
+  await expect(page.getByTestId("production-settings-message")).toContainText("Запас кромки");
+  await page.locator('[id="s-edgeAllowance"]').fill("30");
+  await page.locator("#s-hinges").fill("900:2, 1600:3, 2200:4");
+  await page.locator("#s-slides").fill("300, 350, 400, 450, 500");
+  await page.getByTestId("save-production-settings").click();
+  await expect(page.getByTestId("production-settings-message")).toHaveText("Сохранено");
+
+  // A straight kitchen 3000 × 2500, then its calculation from the editor.
+  const created = await request.post("/api/projects", {
+    data: { name: `${tag} расчёт`, template: { type: "rectangle", width: 3000, depth: 2500 }, kitchen: "straight" },
+  });
+  const { project: summary } = await created.json();
+  const { project } = await (await request.get(`/api/projects/${summary.id}`)).json();
+  await page.goto(`/projects/${project.id}`);
+  await page.getByTestId("open-calculation").click();
+  await expect(page).toHaveURL(new RegExp(`/projects/${project.id}/calculation$`));
+  await expect(page.getByTestId("summary-materials")).toContainText(`${tag} ЛДСП`);
+  // Control example: the countertop over the 2400 mm base run is 2400 × (560 + 40).
+  const worktop = page.getByTestId("part-worktop:1");
+  await expect(worktop.getByLabel("Длина")).toHaveValue("2400");
+  await expect(worktop.getByLabel("Ширина")).toHaveValue("600");
+  // The sink cabinet (800): two doors ⌊(800 − 8) / 2⌋ = 396 wide, 720 − 4 = 716 high.
+  const sink = project.document.items.find((i: { catalogId: string }) => i.catalogId === "base-sink");
+  const front = page.getByTestId(`part-${sink.id}:front`);
+  await expect(front.getByLabel("Длина")).toHaveValue("716");
+  await expect(front.getByLabel("Ширина")).toHaveValue("396");
+  await expect(front.getByLabel("Количество")).toHaveValue("2");
+  await expect(page.getByTestId("summary-hardware")).toContainText(`${tag} Направляющие 500 мм`);
+
+  // The technologist cuts the countertop in two pieces of 1200.
+  await worktop.getByLabel("Длина").fill("1200");
+  await worktop.getByLabel("Длина").press("Enter");
+  await worktop.getByLabel("Количество").fill("2");
+  await worktop.getByLabel("Количество").press("Enter");
+  await expect(worktop).toContainText("исправлено");
+  await page.getByTestId("save-calculation").click();
+  await expect(page.getByTestId("calculation-status")).toHaveText("Сохранено");
+  await page.reload();
+  await expect(page.getByTestId("part-worktop:1").getByLabel("Длина")).toHaveValue("1200");
+  await expect(page.getByTestId("part-worktop:1").getByLabel("Количество")).toHaveValue("2");
+
+  // Archive this test's carcass material: the calculation explains it is gone.
+  await request.patch(`/api/catalog/materials/${ldsp.id}`, { data: { archived: true } });
+  await page.reload();
+  await expect(page.getByTestId("calculation-unavailable")).toContainText("Не найден материал корпуса");
+
+  expect(errors).toEqual([]);
+  expect((await request.delete(`/api/projects/${project.id}`)).status()).toBe(204);
 });

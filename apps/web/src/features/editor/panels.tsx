@@ -114,7 +114,7 @@ export function PalettePanel({ store, onMessage }: { store: EditorStore; onMessa
     <>
       <Section title="Каталог">
         <p className="text-xs text-muted-foreground">
-          Размеры и фасады меняются в свойствах шкафа. Детали, кромка и фурнитура рассчитываются на следующем этапе.
+          Размеры и фасады меняются в свойствах шкафа. Детали, кромка и фурнитура — кнопка «Расчёт» (по параметрам на странице «Производство»).
         </p>
         {CATEGORIES.map((category) => (
           <div key={category} className="grid grid-cols-1 gap-1.5">

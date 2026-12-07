@@ -38,7 +38,12 @@ export default function ProjectsPage() {
       <Link href="/" className="text-sm text-muted-foreground hover:text-foreground">
         ← MAKAM Kitchen Studio
       </Link>
-      <h1 className="mt-3 text-3xl font-semibold tracking-tight">Проекты</h1>
+      <div className="mt-3 flex flex-wrap items-baseline justify-between gap-3">
+        <h1 className="text-3xl font-semibold tracking-tight">Проекты</h1>
+        <Link href="/production" className="text-sm underline" data-testid="link-production">
+          Производство: материалы, фурнитура, параметры
+        </Link>
+      </div>
       <CreateProjectForm />
       <h2 className="mt-10 mb-3 text-lg font-semibold">Мои проекты</h2>
       <Suspense fallback={<p className="text-sm text-muted-foreground">Загрузка…</p>}>

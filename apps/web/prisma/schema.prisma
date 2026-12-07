@@ -39,3 +39,54 @@ model ProjectVersion {
 
   @@unique([projectId, versionNumber])
 }
+
+/// Sheet materials for parts: ЛДСП, МДФ, ХДФ, worktops (Этап 3). Prices arrive with Этап 4.
+model Material {
+  id          String   @id @default(cuid())
+  name        String
+  /// chipboard (ЛДСП) | mdf | hdf | worktop | other
+  kind        String
+  /// mm
+  thickness   Int
+  /// Sheet size, mm (for cutting, Этап 4); null if not set yet.
+  sheetLength Int?
+  sheetWidth  Int?
+  archived    Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+/// Edge bands (кромка).
+model EdgeBand {
+  id        String   @id @default(cuid())
+  name      String
+  /// Thickness in tenths of a millimetre (0.4 mm → 4, 2 mm → 20).
+  thicknessTenthMm Int
+  /// mm
+  width     Int
+  archived  Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+/// Hardware: hinges, runners, legs, handles, shelf supports, lift mechanisms…
+model Hardware {
+  id        String   @id @default(cuid())
+  name      String
+  /// hinge | slide | leg | handle | shelf-support | lift | other
+  kind      String
+  /// Unit of count, e.g. "шт", "компл".
+  unit      String
+  archived  Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+/// Production settings entered by the technologist; one row with id "default"
+/// until companies arrive (Этап 5). `settings` follows productionSettingsSchema
+/// (packages/calculation-engine).
+model ProductionSettings {
+  id        String   @id
+  settings  Json
+  updatedAt DateTime @updatedAt
+}
