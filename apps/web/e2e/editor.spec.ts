@@ -17,6 +17,12 @@ test("create a project, place a module, edit, undo, snap, save and reload", asyn
   await expect(canvas.locator("canvas").first()).toBeVisible();
   await expect(page.getByTestId("save-status")).toHaveText("Сохранено");
 
+  // Side panels fit their width: long module names are truncated, not scrolled sideways.
+  const overflow = await page
+    .locator("aside")
+    .evaluateAll((els) => els.map((el) => el.scrollWidth - el.clientWidth));
+  expect(overflow.every((px) => px <= 0)).toBe(true);
+
   // New modules are placed along the first wall, back to the wall, side by side.
   await page.getByTestId("add-base-600").click();
   await expect(page.getByTestId("prop-width")).toHaveValue("600");

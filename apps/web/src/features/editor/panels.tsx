@@ -37,6 +37,8 @@ const KIND_LABEL: Record<PlacedItem["kind"], string> = {
 };
 
 const OPENING_LABEL: Record<OpeningKind, string> = { window: "Окно", door: "Дверь", utility: "Точка подключения" };
+/** Past participle agreeing with the gender of OPENING_LABEL (окно — ср., дверь/точка — ж.). */
+const OPENING_ADDED: Record<OpeningKind, string> = { window: "добавлено", door: "добавлена", utility: "добавлена" };
 
 /** Default sizes for new openings; the user adjusts them to the measured room. */
 const OPENING_DEFAULTS: Record<OpeningKind, Pick<Opening, "width" | "elevation" | "height"> & { label?: string }> = {
@@ -85,7 +87,7 @@ export function PalettePanel({ store, onMessage }: { store: EditorStore; onMessa
       store.getState().select({ type: "opening", id });
     });
     if (problem) onMessage(problem);
-    else if (selection.type !== "wall") onMessage(`${OPENING_LABEL[kind]} добавлено на стену 1. Выберите стену, чтобы добавить на неё.`);
+    else if (selection.type !== "wall") onMessage(`${OPENING_LABEL[kind]} ${OPENING_ADDED[kind]} на стену 1. Выберите стену, чтобы добавить на неё.`);
   }
 
   return (
@@ -94,18 +96,19 @@ export function PalettePanel({ store, onMessage }: { store: EditorStore; onMessa
         <p className="text-xs text-muted-foreground">
           Габаритные блоки для планировки. Конструкция шкафов и расчёт деталей появятся в следующих этапах.
         </p>
-        <div className="grid gap-1.5">
+        <div className="grid grid-cols-1 gap-1.5">
           {ITEM_PRESETS.map((p) => (
             <Button
               key={p.id}
               variant="outline"
               size="sm"
-              className="h-auto justify-between py-1.5"
+              className="h-auto min-w-0 justify-between py-1.5"
               onClick={() => addPreset(p.id)}
+              title={`${p.name} ${p.width}×${p.depth}`}
               data-testid={`add-${p.id}`}
             >
-              <span className="truncate">{p.name}</span>
-              <span className="text-muted-foreground tabular-nums">
+              <span className="min-w-0 truncate">{p.name}</span>
+              <span className="shrink-0 text-muted-foreground tabular-nums">
                 {p.width}×{p.depth}
               </span>
             </Button>

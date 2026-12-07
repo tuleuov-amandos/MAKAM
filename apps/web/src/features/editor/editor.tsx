@@ -230,7 +230,7 @@ export function Editor({ project }: { project: EditorProject }) {
       </header>
 
       <div className="flex min-h-0 flex-1 flex-col md:flex-row">
-        <aside className="order-2 max-h-56 overflow-y-auto border-t md:order-1 md:max-h-none md:w-60 md:border-t-0 md:border-r">
+        <aside className="order-2 max-h-56 overflow-y-auto border-t md:order-1 md:max-h-none md:w-72 md:border-t-0 md:border-r">
           <PalettePanel store={store} onMessage={setMessage} />
           <Section2Help />
         </aside>

@@ -129,7 +129,9 @@ export function Toggle({ label, checked, onChange }: { label: string; checked: b
 
 export function Section({ title, children, className }: { title: string; children: ReactNode; className?: string }) {
   return (
-    <section className={cn("grid gap-3 border-b p-4", className)}>
+    // grid-cols-1 = minmax(0, 1fr): long, non-wrapping content (buttons) must not
+    // widen the column past the sidebar, or the sidebar scrolls sideways.
+    <section className={cn("grid grid-cols-1 gap-3 border-b p-4", className)}>
       <h2 className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">{title}</h2>
       {children}
     </section>
