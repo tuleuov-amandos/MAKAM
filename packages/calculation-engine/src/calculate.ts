@@ -32,6 +32,8 @@ export interface HardwareLine {
   itemId: string | null;
   cabinet: string;
   hardwareId: string;
+  /** E.g. runner length; part of the name. */
+  variant: string | null;
   name: string;
   unit: string;
   quantity: number;
@@ -49,7 +51,7 @@ export interface Summary {
   materials: { materialId: string; name: string; thickness: number; area: number; parts: number }[];
   /** Edge band per type, m (2 decimals), with the trimming allowance. */
   edges: { edgeBandId: string; name: string; length: number }[];
-  hardware: { hardwareId: string; name: string; unit: string; quantity: number }[];
+  hardware: { hardwareId: string; variant: string | null; name: string; unit: string; quantity: number }[];
 }
 
 export interface Calculation {
@@ -170,6 +172,7 @@ export function calculateProject(doc: ProjectDocument, settingsInput: unknown, c
         itemId: item.id,
         cabinet,
         hardwareId: info.id,
+        variant: h.variant,
         name: h.variant ? `${info.name} ${h.variant}` : info.name,
         unit: info.unit,
         quantity: h.quantity,
@@ -265,6 +268,7 @@ export function calculateProject(doc: ProjectDocument, settingsInput: unknown, c
       itemId: null,
       cabinet: "Добавлено вручную",
       hardwareId: info.id,
+      variant: null,
       name: info.name,
       unit: info.unit,
       quantity: e.quantity,
@@ -299,9 +303,9 @@ export function summarize(parts: readonly PartLine[], hardware: readonly Hardwar
       if (id) edges.set(id, (edges.get(id) ?? 0) + (len + s.edgeAllowance) * p.quantity);
     }
   }
-  const hw = new Map<string, { hardwareId: string; name: string; unit: string; quantity: number }>();
+  const hw = new Map<string, Summary["hardware"][number]>();
   for (const h of hardware) {
-    const line = hw.get(h.name) ?? { hardwareId: h.hardwareId, name: h.name, unit: h.unit, quantity: 0 };
+    const line = hw.get(h.name) ?? { hardwareId: h.hardwareId, variant: h.variant, name: h.name, unit: h.unit, quantity: 0 };
     line.quantity += h.quantity;
     hw.set(h.name, line);
   }

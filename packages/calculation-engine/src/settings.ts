@@ -98,6 +98,17 @@ export const productionSettingsSchema = z.object({
   plinth: z.object({ floorClearance: mm }),
   /** Extra edge band length added per edged side, for trimming. */
   edgeAllowance: mm,
+  /** Cutting (Этап 4); without it the cutting layout is not made. */
+  cutting: z
+    .object({
+      /** Saw kerf. */
+      kerf: mm.max(20),
+      /** Trimmed off each sheet edge. */
+      trim: mm.max(100),
+      /** Cut parts smaller by the thickness of their edge band (rounded to whole mm). */
+      subtractEdgeThickness: z.boolean(),
+    })
+    .optional(),
 });
 
 export type ProductionSettings = z.infer<typeof productionSettingsSchema>;
@@ -108,11 +119,18 @@ export interface MaterialInfo {
   name: string;
   /** Sheet thickness, mm. */
   thickness: number;
+  /** Sheet size for cutting, mm; null if not set. */
+  sheetLength: number | null;
+  sheetWidth: number | null;
+  /** Grain direction: parts are not turned when cutting. */
+  grain: boolean;
 }
 
 export interface EdgeBandInfo {
   id: string;
   name: string;
+  /** Tenths of a millimetre. */
+  thicknessTenthMm: number;
 }
 
 export interface HardwareInfo {

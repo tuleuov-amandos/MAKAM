@@ -10,6 +10,7 @@ import {
 import { describe, expect, it } from "vitest";
 import { cabinetParts, hingeCount } from "./cabinet";
 import { calculateProject } from "./calculate";
+import { cuttingPlan, cutSize, projectQuantities } from "./cutting";
 import type { Catalogue, ProductionSettings } from "./settings";
 
 /**
@@ -20,14 +21,14 @@ import type { Catalogue, ProductionSettings } from "./settings";
  */
 const catalogue: Catalogue = {
   materials: [
-    { id: "ldsp16", name: "ЛДСП 16", thickness: 16 },
-    { id: "hdf3", name: "ХДФ 3", thickness: 3 },
-    { id: "mdf18", name: "МДФ 18", thickness: 18 },
-    { id: "top38", name: "Столешница 38", thickness: 38 },
+    { id: "ldsp16", name: "ЛДСП 16", thickness: 16, sheetLength: 2800, sheetWidth: 2070, grain: false },
+    { id: "hdf3", name: "ХДФ 3", thickness: 3, sheetLength: 2800, sheetWidth: 2070, grain: false },
+    { id: "mdf18", name: "МДФ 18", thickness: 18, sheetLength: 2800, sheetWidth: 2070, grain: false },
+    { id: "top38", name: "Столешница 38", thickness: 38, sheetLength: 2800, sheetWidth: 2070, grain: false },
   ],
   edgeBands: [
-    { id: "pvc2", name: "ПВХ 2 мм" },
-    { id: "pvc04", name: "ПВХ 0,4 мм" },
+    { id: "pvc2", name: "ПВХ 2 мм", thicknessTenthMm: 20 },
+    { id: "pvc04", name: "ПВХ 0,4 мм", thicknessTenthMm: 4 },
   ],
   hardware: [
     { id: "hinge", name: "Петля", unit: "шт" },
@@ -246,5 +247,50 @@ describe("calculateProject", () => {
     expect(hw).toMatchObject({ Опора: 6, Ручка: 3 });
     // Carcass without rails, with two 566 × 500 shelves: 2·720·539 + 568·539 + 2·566·500 = 1 648 312 → 1.648.
     expect(r.calculation.summary.materials.find((m) => m.materialId === "ldsp16")!.area).toBe(1.648);
+  });
+});
+
+describe("cutting plan", () => {
+  const withCutting = { ...settings, cutting: { kerf: 4, trim: 10, subtractEdgeThickness: true } };
+  it("cut size: minus the band thickness on opposite sides (2 mm band → 2 mm per edged side)", () => {
+    // A front 716 × 596 edged on all four sides with 2 mm band: 712 × 592.
+    const front = { length: 716, width: 596, edges: { length1: "pvc2", length2: "pvc2", width1: "pvc2", width2: "pvc2" } };
+    expect(cutSize(front, catalogue, true)).toEqual({ length: 712, width: 592 });
+    // A side edged on its front edge only: width 539 → 537, length unchanged.
+    const side = { length: 720, width: 539, edges: { length1: "pvc2", length2: null, width1: null, width2: null } };
+    expect(cutSize(side, catalogue, true)).toEqual({ length: 720, width: 537 });
+    expect(cutSize(side, catalogue, false)).toEqual({ length: 720, width: 539 });
+  });
+
+  it("lays out each material on its sheets; quantities for pricing", () => {
+    const r = calculateProject(doc([cab("base-door", {}, { shelves: 1 }), cab("base-drawers", { x: 900 })]), withCutting, catalogue);
+    if (!r.ok) throw new Error();
+    const plan = cuttingPlan(r.calculation, catalogue, withCutting);
+    const ldsp = plan.find((p) => p.materialId === "ldsp16")!;
+    expect(ldsp.reason).toBeNull();
+    expect(ldsp.result!.sheets).toHaveLength(1);
+    const pieces = r.calculation.parts.filter((p) => p.materialId === "ldsp16").reduce((a, p) => a + p.quantity, 0);
+    expect(ldsp.result!.sheets[0]!.placements).toHaveLength(pieces);
+    const q = projectQuantities(r.calculation, plan);
+    expect(q.cabinets).toBe(2);
+    expect(q.materials.find((m) => m.id === "ldsp16")!.sheets).toBe(1);
+    expect(q.hardware.find((h) => h.id === "slide")).toMatchObject({ variant: "500 мм", quantity: 3 });
+  });
+
+  it("a material with parts off the layout is priced by area (no sheet count)", () => {
+    const small = { ...catalogue, materials: catalogue.materials.map((m) => (m.id === "mdf18" ? { ...m, sheetLength: 500, sheetWidth: 500 } : m)) };
+    const r = calculateProject(doc([cab("base-door")]), withCutting, small);
+    if (!r.ok) throw new Error();
+    const plan = cuttingPlan(r.calculation, small, withCutting);
+    expect(plan.find((p) => p.materialId === "mdf18")!.result!.unplaced).toHaveLength(1);
+    expect(projectQuantities(r.calculation, plan).materials.find((m) => m.id === "mdf18")!.sheets).toBeNull();
+  });
+
+  it("explains when a layout cannot be made", () => {
+    const r = calculateProject(doc([cab("base-door")]), settings, catalogue);
+    if (!r.ok) throw new Error();
+    expect(cuttingPlan(r.calculation, catalogue, settings)[0]!.reason).toMatch(/пропил/);
+    const noSheet = { ...catalogue, materials: catalogue.materials.map((m) => ({ ...m, sheetLength: null })) };
+    expect(cuttingPlan(r.calculation, noSheet, withCutting)[0]!.reason).toMatch(/размер листа/);
   });
 });

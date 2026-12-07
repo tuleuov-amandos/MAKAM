@@ -17,6 +17,7 @@
   "dependencies": {
     "@makam/domain": "*",
     "@makam/cabinet-library": "*",
+    "@makam/cutting-optimizer": "*",
     "zod": "^4.6.7"
   },
   "devDependencies": {
