@@ -3,7 +3,7 @@
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
-export type PanelId = "modules" | "kitchen" | "room" | "materials" | "issues" | "versions" | "help";
+export type PanelId = "modules" | "kitchen" | "room" | "materials" | "price" | "issues" | "versions" | "help";
 
 /** Simple stroke icons (24 × 24), drawn here to avoid an icon dependency. */
 const ICONS: Record<PanelId, ReactNode> = {
@@ -35,6 +35,11 @@ const ICONS: Record<PanelId, ReactNode> = {
       <path d="m2 13 10 5 10-5M2 17.5l10 5 10-5" />
     </>
   ),
+  price: (
+    <>
+      <path d="M6 5h12M6 9h12M12 9v11" />
+    </>
+  ),
   issues: (
     <>
       <path d="M12 3 2 20h20L12 3z" />
@@ -60,6 +65,7 @@ export const PANEL_TITLES: Record<PanelId, string> = {
   kitchen: "Кухня",
   room: "Комната",
   materials: "Материалы",
+  price: "Цена",
   issues: "Проверки",
   versions: "Версии",
   help: "Справка",

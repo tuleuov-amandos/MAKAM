@@ -8,7 +8,7 @@ import { createRoom, rectangleRoom, type Room } from "./room";
  * millimetres. Bump PROJECT_SCHEMA_VERSION and add a migration in
  * migrations.ts whenever this format changes.
  */
-export const PROJECT_SCHEMA_VERSION = 4;
+export const PROJECT_SCHEMA_VERSION = 5;
 
 /** Placement layer of an item: decides height defaults and which items can collide. */
 export const ITEM_KINDS = ["base", "wall", "tall", "appliance", "panel"] as const;
@@ -130,6 +130,27 @@ export interface ProjectDocument {
   finishes: ProjectFinishes;
   kitchen: KitchenSettings;
   calculation: CalculationAdjustments;
+  quote: QuoteChoices;
+}
+
+/**
+ * The user's choices for the quick price by the company's tariffs (v5). The
+ * tariffs live in the price list; here only what this project uses.
+ */
+export interface QuoteChoices {
+  /** Tariff material id (e.g. «МДФ в краске»), or null until chosen. */
+  materialId: string | null;
+  /** Milling id, or null for standard (included). */
+  millingId: string | null;
+  /** Visible sides of the kitchen; one is included in the tariff. */
+  visibleSides: number;
+  /** Running length, mm; null = the sum of the widths of the lower cabinets. */
+  length: number | null;
+  /** Backlight, mm. */
+  backlight: number;
+  powerBlocks: number;
+  /** Tariff extra id → quantity in the extra's unit (шт, пог. м, м²), up to 2 decimals. */
+  extras: Record<string, number>;
 }
 
 /**
@@ -259,6 +280,23 @@ export const calculationAdjustmentsSchema = z.object({
   extraHardware: z.array(z.object({ id: z.string().min(1), hardwareId: catalogueId, quantity: quantity.min(1) })).max(500),
 });
 
+export const quoteChoicesSchema = z.object({
+  materialId: z.string().min(1).max(60).nullable(),
+  millingId: z.string().min(1).max(60).nullable(),
+  visibleSides: z.number().int().min(0).max(4),
+  length: positiveMm.max(100_000).nullable(),
+  backlight: mm.min(0).max(100_000),
+  powerBlocks: z.number().int().min(0).max(20),
+  extras: z.record(
+    z.string().min(1).max(60),
+    z
+      .number()
+      .min(0)
+      .max(10_000)
+      .refine((v) => Math.round(v * 100) === v * 100, "Не больше двух знаков после запятой"),
+  ),
+});
+
 export const viewSettingsSchema = z.object({
   gridSize: z.number().int().min(1).max(1000),
   showGrid: z.boolean(),
@@ -275,6 +313,7 @@ export const projectDocumentSchema = z.object({
   finishes: z.object({ front: finishId, carcass: finishId }),
   kitchen: kitchenSettingsSchema,
   calculation: calculationAdjustmentsSchema,
+  quote: quoteChoicesSchema,
 });
 
 export const DEFAULT_VIEW: ViewSettings = {
@@ -318,7 +357,13 @@ export function createEmptyProject(): ProjectDocument {
     finishes: { ...DEFAULT_FINISHES },
     kitchen: defaultKitchen(),
     calculation: emptyAdjustments(),
+    quote: emptyQuote(),
   };
+}
+
+/** Nothing chosen; one visible side (included in Makam's tariff). */
+export function emptyQuote(): QuoteChoices {
+  return { materialId: null, millingId: null, visibleSides: 1, length: null, backlight: 0, powerBlocks: 0, extras: {} };
 }
 
 /** No manual corrections. */

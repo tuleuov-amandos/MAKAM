@@ -4,6 +4,8 @@ import {
   itemCorners,
   projectDocumentSchema,
   kitchenSettingsSchema,
+  quoteChoicesSchema,
+  type QuoteChoices,
   type CabinetConfig,
   type KitchenSettings,
   type PlacedItem,
@@ -181,6 +183,20 @@ export function removeOpening(doc: ProjectDocument, id: string): ProjectDocument
  * Changes the kitchen settings (countertop, plinth, cornice); each part is
  * patched separately. Throws RangeError for an invalid value.
  */
+/** Changes the choices for the quick price by tariffs. Extras with quantity 0 are dropped. */
+export function setQuote(doc: ProjectDocument, patch: Partial<QuoteChoices>): ProjectDocument {
+  const next = { ...doc.quote, ...patch };
+  next.extras = Object.fromEntries(Object.entries(next.extras).filter(([, v]) => v !== 0));
+  const parsed = quoteChoicesSchema.safeParse(next);
+  if (!parsed.success) throw new RangeError(parsed.error.issues[0]?.message ?? "Недопустимое значение");
+  return { ...doc, quote: parsed.data };
+}
+
+/** Sum of the widths of the lower cabinets, mm: the default running length of the kitchen. */
+export function lowerRunLength(doc: ProjectDocument): number {
+  return doc.items.filter((i) => i.kind === "base").reduce((s, i) => s + i.width, 0);
+}
+
 export function setKitchenSettings(
   doc: ProjectDocument,
   patch: { [K in keyof KitchenSettings]?: Partial<KitchenSettings[K]> },

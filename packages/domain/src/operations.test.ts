@@ -161,3 +161,19 @@ describe("setKitchenSettings", () => {
     expect(() => setKitchenSettings(createEmptyProject(), { cornice: { height: 10.5 } })).toThrow(RangeError);
   });
 });
+
+describe("quote choices", () => {
+  it("setQuote validates and drops zero extras; lowerRunLength sums lower cabinets", async () => {
+    const { setQuote, lowerRunLength, createEmptyProject } = await import("./index");
+    let doc = createEmptyProject();
+    doc = setQuote(doc, { materialId: "painted", extras: { stone1: 3.5, aventos: 0 } });
+    expect(doc.quote.extras).toEqual({ stone1: 3.5 });
+    expect(() => setQuote(doc, { visibleSides: 9 })).toThrow(RangeError);
+    expect(() => setQuote(doc, { extras: { x: 1.234 } })).toThrow("Не больше двух знаков после запятой");
+    expect(lowerRunLength(doc)).toBe(0);
+    const d = base();
+    d.items[1] = { ...d.items[1]!, kind: "wall" };
+    d.items[2] = { ...d.items[2]!, kind: "base", width: 800 };
+    expect(lowerRunLength(d)).toBe(600 + 800);
+  });
+});

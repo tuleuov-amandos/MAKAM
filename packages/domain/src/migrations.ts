@@ -1,4 +1,4 @@
-import { DEFAULT_FINISHES, defaultKitchen, emptyAdjustments, PROJECT_SCHEMA_VERSION, projectDocumentSchema, type ProjectDocument } from "./project";
+import { DEFAULT_FINISHES, defaultKitchen, emptyAdjustments, emptyQuote, PROJECT_SCHEMA_VERSION, projectDocumentSchema, type ProjectDocument } from "./project";
 
 /**
  * Upgrades a stored project document to the current format.
@@ -36,6 +36,8 @@ const MIGRATIONS: Record<number, Migration> = {
   }),
   // v3 → v4 (stage 3): the technologist's corrections to the calculation; none yet.
   3: (doc) => ({ ...doc, schemaVersion: 4, calculation: emptyAdjustments() }),
+  // v4 → v5: choices for the quick price by tariffs; nothing chosen yet.
+  4: (doc) => ({ ...doc, schemaVersion: 5, quote: emptyQuote() }),
 };
 
 export class ProjectMigrationError extends Error {}

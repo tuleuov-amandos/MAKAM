@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { migrateProjectDocument, ProjectMigrationError } from "./migrations";
-import { createEmptyProject, DEFAULT_FINISHES, DEFAULT_KITCHEN, PROJECT_SCHEMA_VERSION } from "./project";
+import { createEmptyProject, DEFAULT_FINISHES, DEFAULT_KITCHEN, emptyQuote, PROJECT_SCHEMA_VERSION } from "./project";
 
 const clone = <T,>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
 
@@ -72,6 +72,15 @@ describe("migrateProjectDocument", () => {
     expect(doc.finishes).toEqual({ front: "navy", carcass: "white" });
     expect(doc.kitchen).toEqual(DEFAULT_KITCHEN);
     expect(doc.calculation).toEqual({ overrides: {}, extraParts: [], extraHardware: [] });
+    expect(doc.quote).toEqual(emptyQuote());
+  });
+  it("upgrades a v4 document: the design is kept, no tariff choices yet", () => {
+    const v4 = { ...clone(createEmptyProject()), schemaVersion: 4 } as Record<string, unknown>;
+    delete v4.quote;
+    const doc = migrateProjectDocument(v4);
+    expect(doc.schemaVersion).toBe(5);
+    expect(doc.room).toEqual(createEmptyProject().room);
+    expect(doc.quote).toEqual({ materialId: null, millingId: null, visibleSides: 1, length: null, backlight: 0, powerBlocks: 0, extras: {} });
   });
   it("rejects an invalid cabinet config", () => {
     const doc = createEmptyProject();

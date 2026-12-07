@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { PriceListRecord } from "@/lib/prices";
 import { cn } from "@/lib/utils";
+import { TariffEditor, tariffProblem } from "./tariff-editor";
 
 /** Form values: text per price key, "" — no price. */
 type Form = Record<string, string>;
@@ -35,7 +36,7 @@ function fromForm(f: Form, keys: { materials: string[]; edges: string[]; hardwar
   if (k !== null && !(Number.isFinite(k) && k >= 1 && k <= 100 && Math.round(k * 100) === k * 100)) {
     return { error: "Коэффициент — число от 1 до 100, не больше двух знаков после запятой (например 3 или 2,5)" };
   }
-  const prices: PriceList = { coefficient: k, materials: {}, edgeBands: {}, hardware: {} };
+  const prices: PriceList = { coefficient: k, materials: {}, edgeBands: {}, hardware: {}, kitchenTariff: null };
   for (const id of keys.materials) {
     const perSheet = num(`m:${id}:sheet`);
     const perSquareMeter = num(`m:${id}:m2`);
@@ -82,6 +83,7 @@ export function PricesEditor({
   const [currentId, setCurrentId] = useState(initialLists[0]?.id ?? null);
   const current = lists.find((l) => l.id === currentId) ?? null;
   const [form, setForm] = useState<Form>(() => (current ? toForm(current.prices) : {}));
+  const [tariff, setTariff] = useState(current?.prices.kitchenTariff ?? null);
   const [newName, setNewName] = useState("");
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
 
@@ -103,6 +105,7 @@ export function PricesEditor({
     if (!l) return;
     setCurrentId(id);
     setForm(toForm(l.prices));
+    setTariff(l.prices.kitchenTariff);
     setMessage(null);
   }
 
@@ -114,6 +117,7 @@ export function PricesEditor({
       choose(created.id);
       setCurrentId(created.id);
       setForm(toForm(created.prices));
+      setTariff(created.prices.kitchenTariff);
     } catch (e) {
       setMessage({ ok: false, text: (e as Error).message });
     }
@@ -127,8 +131,10 @@ export function PricesEditor({
       hardware: hardwareKeys.map((h) => h.key),
     });
     if (!prices) return setMessage({ ok: false, text: error! });
+    const problem = tariffProblem(tariff);
+    if (problem) return setMessage({ ok: false, text: problem });
     try {
-      const saved = await call(`/api/price-lists/${current.id}`, "PATCH", { prices });
+      const saved = await call(`/api/price-lists/${current.id}`, "PATCH", { prices: { ...prices, kitchenTariff: tariff } });
       setLists(lists.map((l) => (l.id === saved.id ? saved : l)));
       setMessage({ ok: true, text: "Сохранено" });
     } catch (e) {
@@ -269,6 +275,7 @@ export function PricesEditor({
               )}
             </div>
           </div>
+          <TariffEditor value={tariff} onChange={setTariff} />
           <div className="mt-4 flex items-center gap-3">
             <Button type="button" onClick={save} data-testid="save-prices">
               Сохранить прайс

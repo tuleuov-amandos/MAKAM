@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { kitchenTariffSchema } from "./tariff";
 
 /**
  * Price of a project in KZT (whole tenge) from a price list. Prices and the
@@ -33,11 +34,13 @@ export const priceListSchema = z.object({
   edgeBands: z.record(z.string(), tenge),
   /** Key: hardware id, or `<hardware id>:<variant>` for a variant. */
   hardware: z.record(z.string(), tenge),
+  /** Makam's client tariffs for a quick kitchen price (see tariff.ts); null until entered. */
+  kitchenTariff: kitchenTariffSchema.nullable().default(null),
 });
 export type PriceList = z.infer<typeof priceListSchema>;
 
 export function emptyPriceList(): PriceList {
-  return { coefficient: null, materials: {}, edgeBands: {}, hardware: {} };
+  return { coefficient: null, materials: {}, edgeBands: {}, hardware: {}, kitchenTariff: null };
 }
 
 export interface Quantities {

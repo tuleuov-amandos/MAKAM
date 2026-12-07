@@ -13,6 +13,7 @@ import { cn } from "@/lib/utils";
 import { downloadUrl, planPng, scenePng } from "./export-image";
 import { MaterialsPanel, type ProductionData } from "./materials-panel";
 import { hasSelectionCard, IssuesPanel, KitchenPanel, PalettePanel, PropertiesPanel, RoomPanel } from "./panels";
+import { QuotePanel } from "./quote-panel";
 import { Card, PANEL_TITLES, Rail, type PanelId } from "./rail";
 import { clampScale, fitViewport, type Viewport } from "./viewport";
 import { createEditorStore, selectedItemIds } from "./store";
@@ -56,7 +57,7 @@ function isTyping(target: EventTarget | null) {
   return target instanceof HTMLElement && (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName));
 }
 
-const PANELS: readonly PanelId[] = ["modules", "kitchen", "room", "materials", "issues", "versions", "help"];
+const PANELS: readonly PanelId[] = ["modules", "kitchen", "room", "materials", "price", "issues", "versions", "help"];
 
 export function Editor({ project, production }: { project: EditorProject; production: ProductionData | null }) {
   const [store] = useState(() => createEditorStore(project.document));
@@ -384,6 +385,7 @@ export function Editor({ project, production }: { project: EditorProject; produc
               ) : (
                 <p className="p-4 text-sm text-muted-foreground">Данные производства недоступны.</p>
               ))}
+            {panel === "price" && <QuotePanel store={store} tariff={production?.priceList?.prices.kitchenTariff ?? null} />}
             {panel === "issues" && <IssuesPanel issues={issues} store={store} />}
             {panel === "versions" && (
               <VersionsPanel

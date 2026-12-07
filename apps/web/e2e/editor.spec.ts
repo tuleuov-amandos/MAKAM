@@ -517,15 +517,41 @@ test("production settings, then the parts list of a project with a correction", 
   await page.locator("#price-list").selectOption(priceList.id);
   await page.getByLabel(`${tag} ЛДСП: цена за лист`).fill("25000");
   await page.getByLabel("Коэффициент").fill("2,5");
+  // Makam's tariffs from the price file of the earlier calculator (cost = price × 0.4).
+  const legacy = {
+    margin: 0.6,
+    roundTo: 1000,
+    kitchen: {
+      materials: { painted: { name: "МДФ в краске", perM: 116000, tallPerM2: 52000, sidePanel: 34000 } },
+      milling: {},
+      backlight: { firstM: 12000, nextM: 6000, powerBlock: 12000 },
+      extras: [{ id: "aventos", name: "Aventos HF", unit: "шт.", price: 150000 }],
+    },
+  };
+  await page.getByTestId("tariff-import").setInputFiles({ name: "prices.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(legacy)) });
+  await expect(page.getByLabel("МДФ в краске: за пог. м")).toHaveValue("290000");
   await page.getByTestId("save-prices").click();
   await expect(page.getByTestId("prices-message")).toHaveText("Сохранено");
   // The first list is active by itself; make sure this one is, whatever else the database holds.
   expect((await request.patch(`/api/price-lists/${priceList.id}`, { data: { active: true } })).ok()).toBe(true);
+
+  const nbsp = (n: number) => n.toLocaleString("ru-RU");
+  // The quick price in the editor: running metres of the lower cabinets × 290 000, tall fronts × 130 000 per m².
+  await page.goto(`/projects/${project.id}`);
+  await page.getByTestId("rail-price").click();
+  await page.getByTestId("quote-material-painted").click();
+  type Item = { kind: string; width: number; height: number };
+  const items = project.document.items as Item[];
+  const run = items.filter((i) => i.kind === "base").reduce((s, i) => s + i.width, 0);
+  const tallArea = items.filter((i) => i.kind === "tall").reduce((s, i) => s + (i.width * i.height) / 1e6, 0);
+  const quote = (extra: number) => Math.round((Math.round((run / 1000) * 290000) + Math.round(tallArea * 130000) + extra) / 1000) * 1000;
+  await expect(page.getByTestId("quote-total")).toHaveText(`${nbsp(quote(0))} ₸`);
+  await page.getByTestId("quote-sides-2").click();
+  await expect(page.getByTestId("quote-total")).toHaveText(`${nbsp(quote(85000))} ₸`);
   await page.goto(`/projects/${project.id}/calculation`);
   await expect(page.getByTestId("cost-missing")).toContainText(`${tag} МДФ`);
   const sheets = Number((await page.getByTestId(`cutting-${ldsp.id}`).getByTestId("cutting-summary").innerText()).match(/листов: (\d+)/)![1]);
   const cost = 25000 * sheets;
-  const nbsp = (n: number) => n.toLocaleString("ru-RU");
   await expect(page.getByTestId("cost-total")).toHaveText(nbsp(cost));
   // Price = materials × 2.5; work, services and delivery are the difference.
   await expect(page.getByTestId("price-total")).toHaveText(nbsp(Math.round(cost * 2.5)));
