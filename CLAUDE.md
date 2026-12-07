@@ -31,6 +31,7 @@ MAKAM Kitchen Studio — онлайн-конструктор кухонной м
 - `packages/cabinet-library` — типы шкафов, параметры, раскладка фасадов, отделки, столешница/цоколь (чистые функции).
 - `packages/calculation-engine` — детали, кромка, фурнитура, сводка по параметрам производства (`docs/CALCULATION.md`).
 - `packages/cutting-optimizer` — гильотинная эвристика раскроя; `packages/pricing` — себестоимость в KZT (`docs/CUTTING.md`).
+- `packages/export` — CSV и XLSX из таблиц (без зависимостей).
 - `apps/web/src/features/editor` — редактор: план (Konva), 3D (React Three Fiber), стор (Zustand);
   `src/lib/projects.ts` — работа с БД.
 - `packages/*` — доменные пакеты; создаются только когда появляется реальный код.
