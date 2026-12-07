@@ -18,8 +18,8 @@
 - [x] Ветка `develop` на GitHub, CI зелёный
 - [x] Проект Vercel `makam`, подключённый к репозиторию (Root Directory `apps/web`)
 - [x] База Neon (Preview), переменные окружения в Vercel
-- [ ] Миграции в базе Preview: `/api/health` на `68a92c7` показал `schema: missing`;
-  добавлено автоматическое `migrate deploy` при сборке Preview — подтвердить `schema: ok`
+- [x] Миграции в базе Preview применяются автоматически при сборке Preview
+  (`scripts/preview-migrate.mjs`); проверено: `/api/health` → `schema: ok` (`64d6c4c`, `7512817`)
 - [x] Работающий Vercel Preview: `/api/health` → `database: ok`
 - [x] `/api/health` проверяет наличие таблиц из миграций (`schema`)
 - [ ] Доступ Claude на запись в GitHub (сейчас код отправляется с компьютера владельца)
