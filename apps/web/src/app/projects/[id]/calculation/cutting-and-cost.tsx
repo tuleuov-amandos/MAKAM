@@ -82,7 +82,7 @@ export function CuttingSection({ plan }: { plan: MaterialCutting[] }) {
   );
 }
 
-const GROUPS = { material: "Материалы", edge: "Кромка", hardware: "Фурнитура", service: "Услуги" } as const;
+const GROUPS = { material: "Материалы", edge: "Кромка", hardware: "Фурнитура" } as const;
 
 export function CostSection({ price, priceListName }: { price: PriceResult | null; priceListName: string | null }) {
   if (!price) {
@@ -130,26 +130,38 @@ export function CostSection({ price, priceListName }: { price: PriceResult | nul
         <tfoot>
           <tr className="border-t-2 font-medium">
             <td colSpan={4} className="py-1">
-              Себестоимость
+              Материалы
             </td>
             <td className="py-1 text-right tabular-nums" data-testid="cost-total">
-              {fmt(price.cost)}
+              {fmt(price.materials)}
             </td>
           </tr>
-          <tr>
-            <td colSpan={4} className="py-1">
-              Наценка
-            </td>
-            <td className="py-1 text-right tabular-nums">{fmt(price.markup)}</td>
-          </tr>
-          <tr className="text-base font-semibold">
-            <td colSpan={4} className="py-1">
-              Цена для клиента
-            </td>
-            <td className="py-1 text-right tabular-nums" data-testid="price-total">
-              {fmt(price.price)}
-            </td>
-          </tr>
+          {price.price === null ? (
+            <tr>
+              <td colSpan={5} className="py-1 text-destructive" data-testid="coefficient-missing">
+                Коэффициент не задан в прайсе — цену для клиента посчитать нельзя.
+              </td>
+            </tr>
+          ) : (
+            <>
+              <tr>
+                <td colSpan={4} className="py-1">
+                  Работы, услуги, доставка (материалы × {String(price.coefficient).replace(".", ",")} − материалы)
+                </td>
+                <td className="py-1 text-right tabular-nums" data-testid="work-total">
+                  {fmt(price.work!)}
+                </td>
+              </tr>
+              <tr className="text-base font-semibold">
+                <td colSpan={4} className="py-1">
+                  Цена для клиента (материалы × {String(price.coefficient).replace(".", ",")})
+                </td>
+                <td className="py-1 text-right tabular-nums" data-testid="price-total">
+                  {fmt(price.price)}
+                </td>
+              </tr>
+            </>
+          )}
         </tfoot>
       </table>
     </Block>

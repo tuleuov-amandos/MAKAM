@@ -272,7 +272,6 @@ describe("cutting plan", () => {
     const pieces = r.calculation.parts.filter((p) => p.materialId === "ldsp16").reduce((a, p) => a + p.quantity, 0);
     expect(ldsp.result!.sheets[0]!.placements).toHaveLength(pieces);
     const q = projectQuantities(r.calculation, plan);
-    expect(q.cabinets).toBe(2);
     expect(q.materials.find((m) => m.id === "ldsp16")!.sheets).toBe(1);
     expect(q.hardware.find((h) => h.id === "slide")).toMatchObject({ variant: "500 мм", quantity: 3 });
   });

@@ -12,14 +12,13 @@ import { cn } from "@/lib/utils";
 type Form = Record<string, string>;
 
 function toForm(p: PriceList): Form {
-  const f: Form = { markupPercent: String(p.markupPercent) };
+  const f: Form = { coefficient: p.coefficient === null ? "" : String(p.coefficient).replace(".", ",") };
   for (const [id, v] of Object.entries(p.materials)) {
     f[`m:${id}:sheet`] = v.perSheet === null ? "" : String(v.perSheet);
     f[`m:${id}:m2`] = v.perSquareMeter === null ? "" : String(v.perSquareMeter);
   }
   for (const [id, v] of Object.entries(p.edgeBands)) f[`e:${id}`] = String(v);
   for (const [id, v] of Object.entries(p.hardware)) f[`h:${id}`] = String(v);
-  for (const [k, v] of Object.entries(p.services)) f[`s:${k}`] = v === null ? "" : String(v);
   return f;
 }
 
@@ -31,15 +30,12 @@ function fromForm(f: Form, keys: { materials: string[]; edges: string[]; hardwar
     return Number.isInteger(n) && n >= 0 ? n : "bad";
   };
   const bad = () => ({ error: "Цены — целые числа тенге без копеек (или пусто)" });
-  const markup = num("markupPercent");
-  if (markup === "bad") return bad();
-  const prices: PriceList = {
-    markupPercent: markup ?? 0,
-    materials: {},
-    edgeBands: {},
-    hardware: {},
-    services: { cuttingPerSheet: null, edgingPerMeter: null, assemblyPerCabinet: null },
-  };
+  const rawK = (f.coefficient ?? "").trim().replace(",", ".");
+  const k = rawK === "" ? null : Number(rawK);
+  if (k !== null && !(Number.isFinite(k) && k >= 1 && k <= 100 && Math.round(k * 100) === k * 100)) {
+    return { error: "Коэффициент — число от 1 до 100, не больше двух знаков после запятой (например 3 или 2,5)" };
+  }
+  const prices: PriceList = { coefficient: k, materials: {}, edgeBands: {}, hardware: {} };
   for (const id of keys.materials) {
     const perSheet = num(`m:${id}:sheet`);
     const perSquareMeter = num(`m:${id}:m2`);
@@ -55,11 +51,6 @@ function fromForm(f: Form, keys: { materials: string[]; edges: string[]; hardwar
     const v = num(`h:${key}`);
     if (v === "bad") return bad();
     if (v !== null) prices.hardware[key] = v;
-  }
-  for (const k of ["cuttingPerSheet", "edgingPerMeter", "assemblyPerCabinet"] as const) {
-    const v = num(`s:${k}`);
-    if (v === "bad") return bad();
-    prices.services[k] = v;
   }
   return { prices };
 }
@@ -201,6 +192,25 @@ export function PricesEditor({
 
       {current && (
         <section className="rounded-lg border bg-card p-4" data-testid="price-form">
+          <div className="mb-6 rounded-md border bg-muted/30 p-3">
+            <label htmlFor="coefficient" className="font-semibold">
+              Коэффициент
+            </label>
+            <div className="mt-2 flex flex-wrap items-center gap-3">
+              <Input
+                id="coefficient"
+                className="h-9 w-24 text-right tabular-nums"
+                inputMode="decimal"
+                placeholder="3"
+                value={form.coefficient ?? ""}
+                onChange={(e) => setForm({ ...form, coefficient: e.target.value })}
+              />
+              <p className="max-w-xl text-sm text-muted-foreground">
+                Цена для клиента = стоимость материалов × коэффициент. Работы, услуги и доставка входят в коэффициент,
+                отдельно их вводить не нужно. Можно дробный: 2,5.
+              </p>
+            </div>
+          </div>
           <div className="grid gap-6 lg:grid-cols-2">
             <div>
               <h2 className="mb-2 font-semibold">Материалы, ₸</h2>
@@ -257,26 +267,6 @@ export function PricesEditor({
               {slideLengths.length > 0 && (
                 <p className="mt-1 text-xs text-muted-foreground">Цена длины направляющих важнее общей цены направляющих.</p>
               )}
-              <h2 className="mt-5 mb-2 font-semibold">Услуги и наценка</h2>
-              <table className="w-full text-sm">
-                <tbody>
-                  {(
-                    [
-                      ["s:cuttingPerSheet", "Распил, ₸ за лист"],
-                      ["s:edgingPerMeter", "Кромкование, ₸ за м"],
-                      ["s:assemblyPerCabinet", "Сборка, ₸ за шкаф"],
-                      ["markupPercent", "Наценка, %"],
-                    ] as const
-                  ).map(([key, label]) => (
-                    <tr key={key} className="border-t first:border-0">
-                      <td className="py-1 pr-2">{label}</td>
-                      <td className="py-1">
-                        <PriceInput id={key} label={label} form={form} setForm={setForm} />
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
             </div>
           </div>
           <div className="mt-4 flex items-center gap-3">

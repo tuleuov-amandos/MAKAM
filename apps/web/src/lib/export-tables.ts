@@ -7,7 +7,6 @@ const GROUP_LABELS: Record<PriceResult["lines"][number]["group"], string> = {
   material: "Материалы",
   edge: "Кромка",
   hardware: "Фурнитура",
-  service: "Услуги",
 };
 
 /**
@@ -71,9 +70,13 @@ export function calculationTables(
         ["Группа", "Позиция", "Кол-во", "Ед.", "Цена, ₸", "Сумма, ₸"],
         ...price.lines.map((l) => [GROUP_LABELS[l.group], l.name, l.quantity, l.unit, l.unitPrice, l.amount ?? "нет цены"]),
         [],
-        ["", "Себестоимость", null, null, null, price.cost],
-        ["", "Наценка", null, null, null, price.markup],
-        ["", "Цена", null, null, null, price.price],
+        ["", "Материалы", null, null, null, price.materials],
+        ...(price.price === null
+          ? [["", "Коэффициент не задан в прайсе — цены нет"]]
+          : [
+              ["", `Работы, услуги, доставка (коэффициент ${String(price.coefficient).replace(".", ",")})`, null, null, null, price.work],
+              ["", "Цена для клиента", null, null, null, price.price],
+            ]),
         ...(price.missing.length > 0 ? [["", `Нет цены: ${price.missing.join(", ")} — итог неполный`]] : []),
       ],
     });

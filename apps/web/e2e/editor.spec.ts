@@ -503,7 +503,7 @@ test("production settings, then the parts list of a project with a correction", 
   await page.goto("/production/prices");
   await page.locator("#price-list").selectOption(priceList.id);
   await page.getByLabel(`${tag} ЛДСП: цена за лист`).fill("25000");
-  await page.getByLabel("Наценка, %").fill("10");
+  await page.getByLabel("Коэффициент").fill("2,5");
   await page.getByTestId("save-prices").click();
   await expect(page.getByTestId("prices-message")).toHaveText("Сохранено");
   // The first list is active by itself; make sure this one is, whatever else the database holds.
@@ -514,7 +514,9 @@ test("production settings, then the parts list of a project with a correction", 
   const cost = 25000 * sheets;
   const nbsp = (n: number) => n.toLocaleString("ru-RU");
   await expect(page.getByTestId("cost-total")).toHaveText(nbsp(cost));
-  await expect(page.getByTestId("price-total")).toHaveText(nbsp(Math.round(cost * 1.1)));
+  // Price = materials × 2.5; work, services and delivery are the difference.
+  await expect(page.getByTestId("price-total")).toHaveText(nbsp(Math.round(cost * 2.5)));
+  await expect(page.getByTestId("work-total")).toHaveText(nbsp(Math.round(cost * 2.5) - cost));
 
   // Export: Excel (a ZIP container) and CSV of the parts list.
   const [xlsx] = await Promise.all([page.waitForEvent("download"), page.getByTestId("export-xlsx").click()]);

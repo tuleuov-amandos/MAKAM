@@ -50,9 +50,10 @@ describe("calculationTables", () => {
   it("cost sheet marks positions without a price", () => {
     const price = {
       lines: [{ group: "material" as const, name: "ЛДСП 16", quantity: 1, unit: "лист", unitPrice: null, amount: null }],
-      cost: 0,
-      markup: 0,
-      price: 0,
+      materials: 0,
+      coefficient: null,
+      work: null,
+      price: null,
       missing: ["ЛДСП 16"],
     };
     const cost = calculationTables(calculation, catalogue, [], null, price).at(-1)!;

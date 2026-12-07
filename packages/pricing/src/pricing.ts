@@ -1,39 +1,43 @@
 import { z } from "zod";
 
 /**
- * Cost and price of a project in KZT (whole tenge) from a price list.
- * Prices are entered by the user (stored in the database); there are none in
- * the code. A position without a price is listed as missing, and the total is
- * then marked incomplete instead of being understated silently.
+ * Price of a project in KZT (whole tenge) from a price list. Prices and the
+ * coefficient are entered by the user (stored in the database); there are
+ * none in the code.
  *
+ * Only the materials are counted in detail (расход материалов):
  *   material: sheets × price per sheet (when the cutting layout is known and a
  *             sheet price is set), otherwise area (m²) × price per m²;
  *   edge band: length (m) × price per metre;
  *   hardware: quantity × price per unit (a price for a variant, e.g. a runner
- *             length, takes precedence over the price of the item);
- *   services (optional): cutting per sheet, edging per metre, assembly per cabinet;
- *   price = cost + round(cost × markup% / 100).
- * Every line is rounded to whole tenge.
+ *             length, takes precedence over the price of the item).
+ * Work, services and delivery are one coefficient on the materials:
+ *   price = round(materials × coefficient),
+ *   work, services and delivery = price − materials.
+ * Every line is rounded to whole tenge. A position without a price is listed
+ * as missing (the total is then incomplete), never counted as zero.
  */
 
 const tenge = z.number().int().min(0).max(1_000_000_000);
 
 export const priceListSchema = z.object({
-  markupPercent: z.number().int().min(0).max(1000),
+  /** Price ÷ materials, e.g. 3; null until the user sets it. Up to two decimals. */
+  coefficient: z
+    .number()
+    .min(1, "Коэффициент — не меньше 1")
+    .max(100)
+    .refine((v) => Math.round(v * 100) === v * 100, "Коэффициент — не больше двух знаков после запятой")
+    .nullable()
+    .default(null),
   materials: z.record(z.string(), z.object({ perSheet: tenge.nullable(), perSquareMeter: tenge.nullable() })),
   edgeBands: z.record(z.string(), tenge),
   /** Key: hardware id, or `<hardware id>:<variant>` for a variant. */
   hardware: z.record(z.string(), tenge),
-  services: z.object({
-    cuttingPerSheet: tenge.nullable(),
-    edgingPerMeter: tenge.nullable(),
-    assemblyPerCabinet: tenge.nullable(),
-  }),
 });
 export type PriceList = z.infer<typeof priceListSchema>;
 
 export function emptyPriceList(): PriceList {
-  return { markupPercent: 0, materials: {}, edgeBands: {}, hardware: {}, services: { cuttingPerSheet: null, edgingPerMeter: null, assemblyPerCabinet: null } };
+  return { coefficient: null, materials: {}, edgeBands: {}, hardware: {} };
 }
 
 export interface Quantities {
@@ -42,12 +46,9 @@ export interface Quantities {
   /** Metres. */
   edgeBands: { id: string; name: string; length: number }[];
   hardware: { id: string; variant: string | null; name: string; unit: string; quantity: number }[];
-  /** Sheets cut in total (for the cutting service), cabinets to assemble. */
-  sheetsCut: number;
-  cabinets: number;
 }
 
-export type PriceGroup = "material" | "edge" | "hardware" | "service";
+export type PriceGroup = "material" | "edge" | "hardware";
 
 export interface PriceLine {
   group: PriceGroup;
@@ -60,10 +61,13 @@ export interface PriceLine {
 
 export interface PriceResult {
   lines: PriceLine[];
-  /** Sum of the lines with a price. */
-  cost: number;
-  markup: number;
-  price: number;
+  /** Materials: sum of the lines with a price. */
+  materials: number;
+  coefficient: number | null;
+  /** Work, services and delivery (price − materials); null without a coefficient. */
+  work: number | null;
+  /** Price for the customer; null without a coefficient. */
+  price: number | null;
   /** Names of positions without a price; the total is incomplete while this is not empty. */
   missing: string[];
 }
@@ -88,13 +92,9 @@ export function calculatePrice(q: Quantities, list: PriceList): PriceResult {
     const price = (h.variant !== null ? list.hardware[`${h.id}:${h.variant}`] : undefined) ?? list.hardware[h.id] ?? null;
     line("hardware", h.name, h.quantity, h.unit, price);
   }
-  const s = list.services;
-  if (s.cuttingPerSheet !== null && q.sheetsCut > 0) line("service", "Распил", q.sheetsCut, "лист", s.cuttingPerSheet);
-  const edgeMetres = Math.round(q.edgeBands.reduce((a, e) => a + e.length, 0) * 100) / 100;
-  if (s.edgingPerMeter !== null && edgeMetres > 0) line("service", "Кромкование", edgeMetres, "м", s.edgingPerMeter);
-  if (s.assemblyPerCabinet !== null && q.cabinets > 0) line("service", "Сборка", q.cabinets, "шкаф", s.assemblyPerCabinet);
 
-  const cost = lines.reduce((a, l) => a + (l.amount ?? 0), 0);
-  const markup = Math.round((cost * list.markupPercent) / 100);
-  return { lines, cost, markup, price: cost + markup, missing };
+  const materials = lines.reduce((a, l) => a + (l.amount ?? 0), 0);
+  const k = list.coefficient;
+  const price = k === null ? null : Math.round(materials * k);
+  return { lines, materials, coefficient: k, work: price === null ? null : price - materials, price, missing };
 }

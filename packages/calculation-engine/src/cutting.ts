@@ -53,8 +53,7 @@ export function cuttingPlan(calculation: Calculation, catalogue: Catalogue, sett
 }
 
 /**
- * Quantities for pricing: area and sheets per material, edge band, hardware,
- * sheets cut and the number of cabinets (items with calculated parts).
+ * Quantities for pricing: area and sheets per material, edge band and hardware.
  */
 export function projectQuantities(calculation: Calculation, plan: readonly MaterialCutting[]) {
   // Sheets count only when every part of the material is on the layout; otherwise pricing uses the area.
@@ -62,12 +61,9 @@ export function projectQuantities(calculation: Calculation, plan: readonly Mater
     const r = plan.find((p) => p.materialId === id)?.result;
     return r && r.unplaced.length === 0 ? r.sheets.length : null;
   };
-  const cabinets = new Set(calculation.parts.filter((p) => p.itemId !== null && !p.excluded).map((p) => p.itemId)).size;
   return {
     materials: calculation.summary.materials.map((m) => ({ id: m.materialId, name: m.name, area: m.area, sheets: sheets(m.materialId) })),
     edgeBands: calculation.summary.edges.map((e) => ({ id: e.edgeBandId, name: e.name, length: e.length })),
     hardware: calculation.summary.hardware.map((h) => ({ id: h.hardwareId, variant: h.variant, name: h.name, unit: h.unit, quantity: h.quantity })),
-    sheetsCut: plan.reduce((a, p) => a + (p.result?.sheets.length ?? 0), 0),
-    cabinets,
   };
 }
