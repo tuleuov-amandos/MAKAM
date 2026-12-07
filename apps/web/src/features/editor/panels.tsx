@@ -40,7 +40,7 @@ import {
 } from "@makam/cabinet-library";
 import { useStore } from "zustand";
 import { Button } from "@/components/ui/button";
-import { NumberField, Section, SelectField, TextField, Toggle, tryChange } from "./fields";
+import { NumberField, Section, Segmented, SelectField, Swatches, TextField, Toggle, tryChange } from "./fields";
 import type { EditorStore } from "./store";
 
 const KIND_LABEL: Record<PlacedItem["kind"], string> = {
@@ -53,7 +53,7 @@ const KIND_LABEL: Record<PlacedItem["kind"], string> = {
 
 const CATEGORIES: CabinetCategory[] = ["base", "wall", "tall", "appliance"];
 
-const FINISH_OPTIONS = FINISHES.map((f) => ({ value: f.id, label: f.name }));
+const FINISH_OPTIONS = FINISHES.map((f) => ({ value: f.id, label: f.name, color: f.color }));
 const PROJECT_DEFAULT = "__project__";
 
 const OPENING_LABEL: Record<OpeningKind, string> = { window: "Окно", door: "Дверь", utility: "Точка подключения" };
@@ -167,7 +167,15 @@ export function PropertiesPanel({ store }: { store: EditorStore }) {
     const opening = doc.room.openings.find((o) => o.id === selection.id);
     if (opening) return <OpeningProperties key={opening.id} store={store} opening={opening} doc={doc} />;
   }
-  return <RoomProperties store={store} doc={doc} />;
+  return null;
+}
+
+/** True when the selection has its own properties card (else the card is hidden). */
+export function hasSelectionCard(doc: ProjectDocument, selection: ReturnType<EditorStore["getState"]>["selection"]) {
+  if (selection.type === "items") return selection.ids.some((id) => doc.items.some((i) => i.id === id));
+  if (selection.type === "wall") return true;
+  if (selection.type === "opening") return doc.room.openings.some((o) => o.id === selection.id);
+  return false;
 }
 
 function ItemProperties({ store, item }: { store: EditorStore; item: PlacedItem }) {
@@ -201,7 +209,7 @@ function CabinetFields({ store, item, config }: { store: EditorStore; item: Plac
   const isCorner = Boolean(cabinetType(item.catalogId)?.blind || config.blind);
   const finishName = (id: string) => FINISHES.find((f) => f.id === id)?.name ?? id;
   const finishOptions = (projectId: string) => [
-    { value: PROJECT_DEFAULT, label: `Как в проекте (${finishName(projectId)})` },
+    { value: PROJECT_DEFAULT, label: `По проекту: ${finishName(projectId)}`, color: FINISHES.find((f) => f.id === projectId)?.color },
     ...FINISH_OPTIONS,
   ];
   return (
@@ -231,7 +239,7 @@ function CabinetFields({ store, item, config }: { store: EditorStore; item: Plac
       </div>
       {isCorner && (
         <div className="grid grid-cols-2 gap-2">
-          <SelectField<"none" | "left" | "right">
+          <Segmented<"none" | "left" | "right">
             label="Глухая часть"
             value={config.blind?.side ?? "none"}
             options={[
@@ -267,7 +275,7 @@ function CabinetFields({ store, item, config }: { store: EditorStore; item: Plac
         </div>
       )}
       {config.front !== "open" && (
-        <SelectField
+        <Swatches
           label="Фасады"
           value={config.frontFinish ?? PROJECT_DEFAULT}
           options={finishOptions(finishes.front)}
@@ -275,7 +283,7 @@ function CabinetFields({ store, item, config }: { store: EditorStore; item: Plac
           testId="prop-front-finish"
         />
       )}
-      <SelectField
+      <Swatches
         label="Корпус"
         value={config.carcassFinish ?? PROJECT_DEFAULT}
         options={finishOptions(finishes.carcass)}
@@ -445,7 +453,8 @@ function RoomSizeFields({ store, doc }: { store: EditorStore; doc: ProjectDocume
   );
 }
 
-function RoomProperties({ store, doc }: { store: EditorStore; doc: ProjectDocument }) {
+export function RoomPanel({ store }: { store: EditorStore }) {
+  const doc = useStore(store, (s) => s.doc);
   const apply = store.getState().apply;
   const { room, view } = doc;
   const perimeter = wallsOf(room).reduce((s, w) => s + w.length, 0);
@@ -476,23 +485,6 @@ function RoomProperties({ store, doc }: { store: EditorStore; doc: ProjectDocume
         </div>
         <RoomSizeFields store={store} doc={doc} />
       </Section>
-      <Section title="Отделка по умолчанию">
-        <p className="text-xs text-muted-foreground">Цвет для 3D и согласования с клиентом. Шкаф может переопределить её в своих свойствах.</p>
-        <SelectField
-          label="Фасады"
-          value={doc.finishes.front}
-          options={FINISH_OPTIONS}
-          onChange={(front) => tryChange(() => apply((d) => setProjectFinishes(d, { front })))}
-          testId="project-front-finish"
-        />
-        <SelectField
-          label="Корпуса"
-          value={doc.finishes.carcass}
-          options={FINISH_OPTIONS}
-          onChange={(carcass) => tryChange(() => apply((d) => setProjectFinishes(d, { carcass })))}
-        />
-      </Section>
-      <KitchenSettingsFields store={store} doc={doc} />
       <Section title="Сетка и привязки">
         <NumberField
           label="Шаг сетки"
@@ -506,6 +498,33 @@ function RoomProperties({ store, doc }: { store: EditorStore; doc: ProjectDocume
         <Toggle label="Привязка к стенам" checked={view.snapToWalls} onChange={(snapToWalls) => setView({ snapToWalls })} />
         <Toggle label="Привязка к модулям" checked={view.snapToObjects} onChange={(snapToObjects) => setView({ snapToObjects })} />
       </Section>
+    </>
+  );
+}
+
+/** Project finishes and the countertop, plinth and cornice over the cabinet runs. */
+export function KitchenPanel({ store }: { store: EditorStore }) {
+  const doc = useStore(store, (s) => s.doc);
+  const apply = store.getState().apply;
+  return (
+    <>
+      <Section title="Отделка по умолчанию">
+        <p className="text-xs text-muted-foreground">Цвет для 3D и согласования с клиентом. Шкаф может переопределить её в своих свойствах.</p>
+        <Swatches
+          label="Фасады"
+          value={doc.finishes.front}
+          options={FINISH_OPTIONS}
+          onChange={(front) => tryChange(() => apply((d) => setProjectFinishes(d, { front })))}
+          testId="project-front-finish"
+        />
+        <Swatches
+          label="Корпуса"
+          value={doc.finishes.carcass}
+          options={FINISH_OPTIONS}
+          onChange={(carcass) => tryChange(() => apply((d) => setProjectFinishes(d, { carcass })))}
+        />
+      </Section>
+      <KitchenSettingsFields store={store} doc={doc} />
     </>
   );
 }
@@ -541,7 +560,7 @@ function KitchenSettingsFields({ store, doc }: { store: EditorStore; doc: Projec
               onCommit={range(0, 500, (overhang) => change({ countertop: { overhang } }))}
             />
           </div>
-          <SelectField
+          <Swatches
             label="Отделка столешницы"
             value={countertop.finish}
             options={FINISH_OPTIONS}

@@ -5,6 +5,8 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { Editor } from "@/features/editor/editor";
 import { requirePageUser } from "@/lib/auth";
+import { getCatalogue, getProductionSettings } from "@/lib/catalog";
+import { getActivePriceList } from "@/lib/prices";
 import { getProject, HttpError } from "@/lib/projects";
 
 export const metadata: Metadata = { title: "Редактор — MAKAM Kitchen Studio" };
@@ -12,9 +14,10 @@ export const metadata: Metadata = { title: "Редактор — MAKAM Kitchen S
 async function ProjectEditor({ id }: { id: string }) {
   await connection();
   const user = await requirePageUser();
+  const c = user.companyId;
   let project;
   try {
-    project = await getProject(user.companyId, id);
+    project = await getProject(c, id);
   } catch (e) {
     if (e instanceof HttpError && e.status === 404) notFound();
     const message = e instanceof HttpError ? e.message : "Не удалось открыть проект";
@@ -27,7 +30,12 @@ async function ProjectEditor({ id }: { id: string }) {
       </main>
     );
   }
-  return <Editor project={project} />;
+  // Catalogue, settings and prices feed the live «Материалы» panel; the editor works without them.
+  const production = await Promise.all([getCatalogue(c), getProductionSettings(c), getActivePriceList(c)]).then(
+    ([catalogue, settings, priceList]) => ({ catalogue, settings, priceList }),
+    () => null,
+  );
+  return <Editor project={project} production={production} />;
 }
 
 export default function EditorPage({ params }: PageProps<"/projects/[id]">) {

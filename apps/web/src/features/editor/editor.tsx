@@ -11,7 +11,9 @@ import { download, fileName } from "@/lib/export-tables";
 import { toProjectFile } from "@/lib/project-file";
 import { cn } from "@/lib/utils";
 import { downloadUrl, planPng, scenePng } from "./export-image";
-import { IssuesPanel, PalettePanel, PropertiesPanel } from "./panels";
+import { MaterialsPanel, type ProductionData } from "./materials-panel";
+import { hasSelectionCard, IssuesPanel, KitchenPanel, PalettePanel, PropertiesPanel, RoomPanel } from "./panels";
+import { Card, PANEL_TITLES, Rail, type PanelId } from "./rail";
 import { clampScale, fitViewport, type Viewport } from "./viewport";
 import { createEditorStore, selectedItemIds } from "./store";
 import { VersionsPanel } from "./versions-panel";
@@ -54,7 +56,9 @@ function isTyping(target: EventTarget | null) {
   return target instanceof HTMLElement && (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName));
 }
 
-export function Editor({ project }: { project: EditorProject }) {
+const PANELS: readonly PanelId[] = ["modules", "kitchen", "room", "materials", "issues", "versions", "help"];
+
+export function Editor({ project, production }: { project: EditorProject; production: ProductionData | null }) {
   const [store] = useState(() => createEditorStore(project.document));
   const doc = useStore(store, (s) => s.doc);
   const dirty = useStore(store, (s) => s.doc !== s.savedDoc);
@@ -70,6 +74,9 @@ export function Editor({ project }: { project: EditorProject }) {
   const [size, setSize] = useState({ width: 0, height: 0 });
   const [spacePressed, setSpacePressed] = useState(false);
   const [viewMode, setViewMode] = useState<ViewMode>("plan");
+  const [panel, setPanel] = useState<PanelId | null>("modules");
+  const selection = useStore(store, (s) => s.selection);
+  const showSelection = hasSelectionCard(doc, selection);
   const fitted = useRef(false);
   const planRef = useRef<HTMLDivElement>(null);
   const sceneRef = useRef<HTMLDivElement>(null);
@@ -80,6 +87,18 @@ export function Editor({ project }: { project: EditorProject }) {
     () => new Set(issues.filter((i) => i.code !== "blocks_opening").flatMap((i) => i.itemIds)),
     [issues],
   );
+
+  // A card opens or closes and the plan area changes size: keep the same point
+  // in its centre instead of letting the drawing slide sideways.
+  const lastSize = useRef(size);
+  const onSizeChange = useCallback((next: { width: number; height: number }) => {
+    const prev = lastSize.current;
+    lastSize.current = next;
+    if (fitted.current && prev.width > 0) {
+      setViewport((v) => ({ ...v, x: v.x + (next.width - prev.width) / 2, y: v.y + (next.height - prev.height) / 2 }));
+    }
+    setSize(next);
+  }, []);
 
   const fit = useCallback(() => {
     if (size.width === 0) return;
@@ -342,13 +361,48 @@ export function Editor({ project }: { project: EditorProject }) {
       </header>
 
       <div className="flex min-h-0 flex-1 flex-col md:flex-row">
-        <aside className="order-2 max-h-56 overflow-y-auto border-t md:order-1 md:max-h-none md:w-72 md:border-t-0 md:border-r">
-          <PalettePanel store={store} onMessage={setMessage} />
-          <Section2Help />
-        </aside>
+        <Rail
+          panels={PANELS}
+          open={panel}
+          onToggle={(id) => setPanel((p) => (p === id ? null : id))}
+          badges={issues.length > 0 ? { issues: { text: String(issues.length), tone: "error" } } : {}}
+        />
+        {panel && (
+          <Card
+            title={PANEL_TITLES[panel]}
+            onClose={() => setPanel(null)}
+            closeLabel="Закрыть панель"
+            className="order-2 max-h-[40vh] border-t md:max-h-none md:w-80 md:shrink-0 md:border-t-0 md:border-r"
+            testId={`panel-${panel}`}
+          >
+            {panel === "modules" && <PalettePanel store={store} onMessage={setMessage} />}
+            {panel === "kitchen" && <KitchenPanel store={store} />}
+            {panel === "room" && <RoomPanel store={store} />}
+            {panel === "materials" &&
+              (production ? (
+                <MaterialsPanel store={store} projectName={project.name} data={production} onMessage={setMessage} />
+              ) : (
+                <p className="p-4 text-sm text-muted-foreground">Данные производства недоступны.</p>
+              ))}
+            {panel === "issues" && <IssuesPanel issues={issues} store={store} />}
+            {panel === "versions" && (
+              <VersionsPanel
+                projectId={project.id}
+                dirty={dirty}
+                save={save}
+                onRestored={(p) => {
+                  baseUpdatedAt.current = p.updatedAt;
+                  store.getState().reset(migrateProjectDocument(p.document));
+                  setMessage("Версия восстановлена");
+                }}
+              />
+            )}
+            {panel === "help" && <Help />}
+          </Card>
+        )}
         <main
           className={cn(
-            "relative order-1 flex min-h-[50vh] flex-1 overflow-hidden md:order-2 md:min-h-0",
+            "relative order-1 flex min-h-[45vh] min-w-0 flex-1 overflow-hidden md:order-3 md:min-h-0",
             viewMode === "split" ? "flex-col lg:flex-row" : "",
           )}
         >
@@ -358,7 +412,7 @@ export function Editor({ project }: { project: EditorProject }) {
                 store={store}
                 viewport={viewport}
                 onViewportChange={setViewport}
-                onSizeChange={setSize}
+                onSizeChange={onSizeChange}
                 problemIds={problemIds}
                 spacePressed={spacePressed}
               />
@@ -372,36 +426,44 @@ export function Editor({ project }: { project: EditorProject }) {
               <Scene3D store={store} problemIds={problemIds} />
             </div>
           )}
+          <button
+            type="button"
+            onClick={() => setPanel("issues")}
+            data-testid="issues-chip"
+            className={cn(
+              "absolute bottom-3 left-3 rounded-full border bg-card/95 px-3 py-1 text-xs shadow-sm hover:bg-secondary",
+              issues.length > 0 ? "text-destructive" : "text-success",
+            )}
+          >
+            {issues.length > 0 ? `● Проблем: ${issues.length}` : "✓ Проблем нет"}
+          </button>
           {message && (
             <div className="absolute top-3 left-1/2 -translate-x-1/2 rounded-md border bg-card px-3 py-2 text-sm shadow" role="status">
               {message}
             </div>
           )}
         </main>
-        <aside className="order-3 overflow-y-auto border-t md:w-72 md:border-t-0 md:border-l">
-          <PropertiesPanel store={store} />
-          <IssuesPanel issues={issues} store={store} />
-          <VersionsPanel
-            projectId={project.id}
-            dirty={dirty}
-            save={save}
-            onRestored={(p) => {
-              baseUpdatedAt.current = p.updatedAt;
-              store.getState().reset(migrateProjectDocument(p.document));
-              setMessage("Версия восстановлена");
-            }}
-          />
-        </aside>
+        {showSelection && (
+          <Card
+            title="Свойства"
+            onClose={() => store.getState().select({ type: "none" })}
+            closeLabel="Снять выбор"
+            className="order-3 max-h-[40vh] border-t md:order-4 md:max-h-none md:w-80 md:shrink-0 md:border-t-0 md:border-l"
+            testId="selection-card"
+          >
+            <PropertiesPanel store={store} />
+          </Card>
+        )}
       </div>
     </div>
   );
 }
 
-function Section2Help() {
+function Help() {
   return (
-    <details className="p-4 text-xs text-muted-foreground">
-      <summary className="cursor-pointer font-semibold tracking-wider uppercase">Управление</summary>
-      <ul className="mt-2 grid gap-1">
+    <div className="p-4 text-sm text-muted-foreground">
+      <p className="mb-2">Слева — инструменты: каждый открывает свою панель, повторное нажатие закрывает её. Свойства выбранного появляются справа.</p>
+      <ul className="grid gap-1">
         <li>Колесо — масштаб, Пробел/средняя кнопка + перетаскивание — сдвиг плана</li>
         <li>Рамка мышью, Shift+клик — выбор нескольких</li>
         <li>R / Shift+R — поворот на 90°</li>
@@ -410,6 +472,6 @@ function Section2Help() {
         <li>Ctrl+Z / Ctrl+Shift+Z — отменить, повторить</li>
         <li>Delete — удалить, Esc — снять выбор, Ctrl+S — сохранить</li>
       </ul>
-    </details>
+    </div>
   );
 }

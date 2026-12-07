@@ -185,3 +185,90 @@ export function SelectField<T extends string>({
     </div>
   );
 }
+
+/**
+ * Segmented choice for a few typical values: one tap on a tablet instead of
+ * opening a list. The group carries the current value in data-value.
+ */
+export function Segmented<T extends string>({
+  label,
+  value,
+  options,
+  onChange,
+  testId,
+}: {
+  label: string;
+  value: T;
+  options: readonly { value: T; label: string }[];
+  onChange: (v: T) => void;
+  testId?: string;
+}) {
+  return (
+    <div className="grid min-w-0 gap-1">
+      <span className="text-xs text-muted-foreground">{label}</span>
+      <div className="flex flex-wrap gap-1" role="group" aria-label={label} data-testid={testId} data-value={value}>
+        {options.map((o) => (
+          <button
+            key={o.value}
+            type="button"
+            aria-pressed={o.value === value}
+            data-testid={testId ? `${testId}-${o.value}` : undefined}
+            onClick={() => o.value !== value && onChange(o.value)}
+            className={cn(
+              "h-8 rounded-full border px-3 text-sm transition-colors",
+              o.value === value ? "border-primary bg-primary text-primary-foreground" : "bg-card hover:bg-secondary",
+            )}
+          >
+            {o.label}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** Colour tiles for a finish: the picture of the colour, its name under it. */
+export function Swatches({
+  label,
+  value,
+  options,
+  onChange,
+  testId,
+}: {
+  label: string;
+  value: string;
+  options: readonly { value: string; label: string; color?: string }[];
+  onChange: (v: string) => void;
+  testId?: string;
+}) {
+  return (
+    <div className="grid min-w-0 gap-1">
+      <span className="text-xs text-muted-foreground">{label}</span>
+      <div className="grid grid-cols-4 gap-1.5" role="group" aria-label={label} data-testid={testId} data-value={value}>
+        {options.map((o) => (
+          <button
+            key={o.value}
+            type="button"
+            title={o.label}
+            aria-pressed={o.value === value}
+            data-testid={testId ? `${testId}-${o.value}` : undefined}
+            onClick={() => o.value !== value && onChange(o.value)}
+            className={cn(
+              "grid min-w-0 justify-items-center gap-1 rounded-md border p-1 text-[11px] leading-tight",
+              o.value === value ? "border-primary ring-2 ring-primary/40" : "hover:bg-secondary",
+            )}
+          >
+            <span
+              className="block h-7 w-full rounded border"
+              style={o.color ? { background: o.color } : undefined}
+              aria-hidden
+            >
+              {!o.color && <span className="grid h-full place-items-center text-muted-foreground">—</span>}
+            </span>
+            <span className="w-full truncate text-center">{o.label}</span>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}

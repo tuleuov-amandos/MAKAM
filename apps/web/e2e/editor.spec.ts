@@ -40,7 +40,9 @@ test("create a project, place a module, edit, undo, snap, save and reload", asyn
   await page.keyboard.press("Control+Shift+z");
   await expect(page.getByTestId("prop-width")).toHaveValue("800");
 
-  // Screen position of a plan point (mm) after the initial "fit" of the 3000 × 2500 room.
+  // Screen position of a plan point (mm) after a "fit" of the 3000 × 2500 room
+  // (fitted again: the properties card made the plan narrower).
+  await page.getByRole("button", { name: "Вписать" }).click();
   const box = (await canvas.boundingBox())!;
   const scale = Math.min((box.width - 120) / 3200, (box.height - 120) / 2700);
   const screen = (x: number, y: number) => ({
@@ -64,7 +66,7 @@ test("create a project, place a module, edit, undo, snap, save and reload", asyn
   await drag({ x: 1500, y: 1250 }, { x: 1520, y: 300 });
   await expect(page.getByTestId("prop-y")).toHaveValue("280");
   await expect(page.getByTestId("prop-rotation")).toHaveValue("0");
-  await expect(page.getByTestId("issues-none")).toBeVisible();
+  await expect(page.getByTestId("issues-chip")).toHaveText("✓ Проблем нет");
 
   await page.keyboard.press("Control+s");
   await expect(page.getByTestId("save-status")).toHaveText("Сохранено");
@@ -106,7 +108,9 @@ test("configure cabinets from the catalogue and keep the settings after reload",
   await expect(page.getByTestId("save-status")).toHaveText("Сохранено");
 
   // Project default finish for fronts.
-  await page.getByTestId("project-front-finish").selectOption("graphite");
+  await page.getByTestId("rail-kitchen").click();
+  await page.getByTestId("project-front-finish-graphite").click();
+  await page.getByTestId("rail-modules").click();
 
   // A drawer unit: only drawers are offered, so there is no front selector.
   await page.getByTestId("add-base-drawers").click();
@@ -123,7 +127,7 @@ test("configure cabinets from the catalogue and keep the settings after reload",
   await page.getByTestId("add-base-door").click();
   await expect(page.getByTestId("prop-front")).toHaveValue("door-left");
   await page.getByTestId("prop-front").selectOption("double-door");
-  await page.getByTestId("prop-front-finish").selectOption("oak");
+  await page.getByTestId("prop-front-finish-oak").click();
   await page.getByTestId("prop-shelves").fill("2");
   await page.getByTestId("prop-shelves").press("Enter");
 
@@ -138,7 +142,8 @@ test("configure cabinets from the catalogue and keep the settings after reload",
 
   await page.reload();
   await expect(page.getByTestId("plan-canvas").locator("canvas").first()).toBeVisible();
-  await expect(page.getByTestId("project-front-finish")).toHaveValue("graphite");
+  await page.getByTestId("rail-kitchen").click();
+  await expect(page.getByTestId("project-front-finish")).toHaveAttribute("data-value", "graphite");
 
   expect(errors).toEqual([]);
   expect((await request.delete(`/api/projects/${id}`)).status()).toBe(204);
@@ -201,6 +206,7 @@ test("the room width and depth can be changed after creation", async ({ page, re
   await expect(page).toHaveURL(/\/projects\/[^/]+$/);
   const id = page.url().split("/").pop()!;
 
+  await page.getByTestId("rail-room").click();
   const width = page.getByTestId("room-wall-0");
   const depth = page.getByTestId("room-wall-1");
   await expect(width).toHaveValue("3000");
@@ -221,6 +227,7 @@ test("the room width and depth can be changed after creation", async ({ page, re
   await page.getByTestId("save").click();
   await expect(page.getByTestId("save-status")).toHaveText("Сохранено");
   await page.reload();
+  await page.getByTestId("rail-room").click();
   await expect(page.getByTestId("room-wall-0")).toHaveValue("3600");
   await expect(page.getByTestId("room-wall-1")).toHaveValue("2800");
   expect((await request.delete(`/api/projects/${id}`)).status()).toBe(204);
@@ -244,7 +251,8 @@ test("a new project gets the chosen room size and kitchen furniture", async ({ p
   await page.getByTestId("create-project-submit").click();
   await expect(page).toHaveURL(/\/projects\/[^/]+$/);
   const id = page.url().split("/").pop()!;
-  await expect(page.getByTestId("issues-none")).toBeVisible();
+  await expect(page.getByTestId("issues-chip")).toHaveText("✓ Проблем нет");
+  await page.getByTestId("rail-room").click();
   await expect(page.getByTestId("room-wall-0")).toHaveValue("3600");
   await expect(page.getByTestId("room-wall-1")).toHaveValue("3000");
 
@@ -263,12 +271,14 @@ test("changes are saved automatically", async ({ page, request }) => {
   await expect(page).toHaveURL(/\/projects\/[^/]+$/);
   const id = page.url().split("/").pop()!;
 
+  await page.getByTestId("rail-room").click();
   await page.getByTestId("room-wall-0").fill("3300");
   await page.getByTestId("room-wall-0").press("Enter");
   await expect(page.getByTestId("save-status")).toHaveText("Есть несохранённые изменения");
   // No save button pressed: the editor saves by itself a few seconds later.
   await expect(page.getByTestId("save-status")).toHaveText("Сохранено", { timeout: 10_000 });
   await page.reload();
+  await page.getByTestId("rail-room").click();
   await expect(page.getByTestId("room-wall-0")).toHaveValue("3300");
   expect((await request.delete(`/api/projects/${id}`)).status()).toBe(204);
 });
@@ -285,7 +295,7 @@ test("corner cabinets, countertop, plinth and cornice", async ({ page, request }
   await page.getByTestId("create-project-submit").click();
   await expect(page).toHaveURL(/\/projects\/[^/]+$/);
   const id = page.url().split("/").pop()!;
-  await expect(page.getByTestId("issues-none")).toBeVisible();
+  await expect(page.getByTestId("issues-chip")).toHaveText("✓ Проблем нет");
 
   // The corner of the layout holds blind corner cabinets.
   let { project } = await (await request.get(`/api/projects/${id}`)).json();
@@ -297,6 +307,7 @@ test("corner cabinets, countertop, plinth and cornice", async ({ page, request }
   const scene = page.getByTestId("scene-3d");
   await expect(scene).toHaveAttribute("data-parts", /countertop.*plinth|plinth.*countertop/);
   await expect(scene).not.toHaveAttribute("data-parts", /cornice/);
+  await page.getByTestId("rail-kitchen").click();
   await page.getByLabel("Карниз на верхних шкафах").check();
   await expect(scene).toHaveAttribute("data-parts", /cornice/);
   await page.getByLabel("Столешница").uncheck();
@@ -308,10 +319,11 @@ test("corner cabinets, countertop, plinth and cornice", async ({ page, request }
   await page.getByLabel("Отступ цоколя от фасадов").press("Enter");
 
   // A corner cabinet from the palette: blind part on the left, switched to the right.
+  await page.getByTestId("rail-modules").click();
   await page.getByTestId("add-base-corner").click();
-  await expect(page.getByTestId("prop-blind-side")).toHaveValue("left");
+  await expect(page.getByTestId("prop-blind-side")).toHaveAttribute("data-value", "left");
   await expect(page.getByTestId("prop-blind-width")).toHaveValue("600");
-  await page.getByTestId("prop-blind-side").selectOption("right");
+  await page.getByTestId("prop-blind-side-right").click();
   await page.getByTestId("prop-blind-width").fill("1000");
   await page.getByTestId("prop-blind-width").press("Enter");
   await expect(page.getByText("Целое число от 1 до 999 мм")).toBeVisible();
@@ -465,6 +477,9 @@ test("production settings, then the parts list of a project with a correction", 
   const { project: summary } = await created.json();
   const { project } = await (await request.get(`/api/projects/${summary.id}`)).json();
   await page.goto(`/projects/${project.id}`);
+  // The editor shows the materials of the design live, from the same calculation.
+  await page.getByTestId("rail-materials").click();
+  await expect(page.getByTestId("materials-sheets")).toContainText(`${tag} ЛДСП`);
   await page.getByTestId("open-calculation").click();
   await expect(page).toHaveURL(new RegExp(`/projects/${project.id}/calculation$`));
   await expect(page.getByTestId("summary-materials")).toContainText(`${tag} ЛДСП`);
