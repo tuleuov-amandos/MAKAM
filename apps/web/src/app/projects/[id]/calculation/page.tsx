@@ -3,7 +3,9 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
+import { requirePageUser } from "@/lib/auth";
 import { getCatalogue, getProductionSettings } from "@/lib/catalog";
+import { canEditProduction } from "@/lib/roles";
 import { getActivePriceList } from "@/lib/prices";
 import { getProject, HttpError } from "@/lib/projects";
 import { CalculationView } from "./calculation-view";
@@ -12,15 +14,17 @@ export const metadata: Metadata = { title: "Расчёт — MAKAM Kitchen Studi
 
 async function Content({ id }: { id: string }) {
   await connection();
+  const user = await requirePageUser();
+  const c = user.companyId;
   let data;
   try {
-    data = await Promise.all([getProject(id), getCatalogue(), getProductionSettings(), getActivePriceList()]);
+    data = await Promise.all([getProject(c, id), getCatalogue(c), getProductionSettings(c), getActivePriceList(c)]);
   } catch (e) {
     if (e instanceof HttpError && e.status === 404) notFound();
     return <p className="text-destructive">{e instanceof HttpError ? e.message : "Не удалось открыть проект"}</p>;
   }
   const [project, catalogue, settings, priceList] = data;
-  return <CalculationView project={project} catalogue={catalogue} settings={settings} priceList={priceList} />;
+  return <CalculationView project={project} catalogue={catalogue} settings={settings} priceList={priceList} canCorrect={canEditProduction(user.role)} />;
 }
 
 export default function CalculationPage({ params }: PageProps<"/projects/[id]/calculation">) {

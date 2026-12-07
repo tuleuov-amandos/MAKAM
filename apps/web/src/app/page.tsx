@@ -14,7 +14,7 @@ const stages = [
   { id: 5, title: "Экспорт и SaaS", text: "PDF, Excel, CSV, PNG, JSON; компании, пользователи, роли." },
 ];
 
-const CURRENT_STAGE = 1;
+const CURRENT_STAGE = 5;
 
 const dbLabels: Record<DatabaseStatus, { text: string; tone: string }> = {
   ok: { text: "подключена", tone: "bg-success" },
@@ -50,18 +50,26 @@ export default function Home() {
       </p>
 
       <div className="mt-8 rounded-lg border bg-card p-4 text-sm text-card-foreground">
-        <p className="font-medium">Идёт разработка — Этап {CURRENT_STAGE}: 2D-редактор.</p>
+        <p className="font-medium">Этапы 1–5 реализованы и проходят проверку владельцем.</p>
         <p className="mt-1 text-muted-foreground">
-          Доступна планировка помещения и размещение габаритных модулей. Каталог шкафов, 3D и расчёт — в
-          следующих этапах.
+          Планировка, каталог шкафов и 3D, производственный расчёт, раскрой, себестоимость, экспорт; работа
+          компаниями с ролями сотрудников.
         </p>
-        <Link
-          href="/projects"
-          className="mt-3 inline-flex h-9 items-center rounded-md bg-primary px-3 text-sm font-medium text-primary-foreground hover:bg-primary/90"
-          data-testid="open-projects"
-        >
-          Открыть проекты
-        </Link>
+        <div className="mt-3 flex flex-wrap gap-2">
+          <Link
+            href="/projects"
+            className="inline-flex h-9 items-center rounded-md bg-primary px-3 text-sm font-medium text-primary-foreground hover:bg-primary/90"
+            data-testid="open-projects"
+          >
+            Открыть проекты
+          </Link>
+          <Link href="/login" className="inline-flex h-9 items-center rounded-md border px-3 text-sm font-medium hover:bg-muted">
+            Войти
+          </Link>
+          <Link href="/register" className="inline-flex h-9 items-center rounded-md border px-3 text-sm font-medium hover:bg-muted">
+            Зарегистрировать компанию
+          </Link>
+        </div>
         <p className="mt-3 text-muted-foreground">
           <Suspense
             fallback={
@@ -83,7 +91,7 @@ export default function Home() {
             key={s.id}
             className={cn(
               "flex gap-4 rounded-lg border p-4",
-              s.id === CURRENT_STAGE ? "border-accent bg-card" : "opacity-70",
+              s.id === CURRENT_STAGE ? "border-accent bg-card" : "",
             )}
           >
             <span

@@ -70,11 +70,14 @@ export function CalculationView({
   catalogue,
   settings,
   priceList,
+  canCorrect,
 }: {
   project: ProjectProps;
   catalogue: Catalogue;
   settings: unknown;
   priceList: PriceListRecord | null;
+  /** Technologist or owner: may save corrections. Others can try them here, but not save. */
+  canCorrect: boolean;
 }) {
   const [doc, setDoc] = useState(project.document);
   const [baseUpdatedAt, setBaseUpdatedAt] = useState(project.updatedAt);
@@ -154,9 +157,15 @@ export function CalculationView({
               {status.text}
             </span>
           )}
-          <Button onClick={() => void save()} disabled={!dirty} data-testid="save-calculation">
-            Сохранить корректировки
-          </Button>
+          {canCorrect ? (
+            <Button onClick={() => void save()} disabled={!dirty} data-testid="save-calculation">
+              Сохранить корректировки
+            </Button>
+          ) : (
+            <span className="text-sm text-muted-foreground" data-testid="corrections-read-only">
+              Корректировки сохраняет технолог или владелец
+            </span>
+          )}
         </div>
       )}
     </div>

@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
+import { UserBar } from "@/components/user-bar";
+import { requirePageUser } from "@/lib/auth";
 import { listProjects } from "@/lib/projects";
 import { CreateProjectForm } from "./create-project-form";
 import { ImportProject } from "./import-project";
@@ -11,9 +13,10 @@ export const metadata: Metadata = { title: "Проекты — MAKAM Kitchen Stu
 
 async function Projects() {
   await connection();
+  const user = await requirePageUser();
   let projects;
   try {
-    projects = await listProjects();
+    projects = await listProjects(user.companyId);
   } catch {
     return (
       <p className="rounded-lg border border-destructive/40 p-4 text-sm text-destructive" data-testid="projects-error">
@@ -36,9 +39,12 @@ async function Projects() {
 export default function ProjectsPage() {
   return (
     <main className="mx-auto w-full max-w-4xl flex-1 px-6 py-10">
-      <Link href="/" className="text-sm text-muted-foreground hover:text-foreground">
-        ← MAKAM Kitchen Studio
-      </Link>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <Link href="/" className="text-sm text-muted-foreground hover:text-foreground">
+          ← MAKAM Kitchen Studio
+        </Link>
+        <UserBar />
+      </div>
       <div className="mt-3 flex flex-wrap items-baseline justify-between gap-3">
         <h1 className="text-3xl font-semibold tracking-tight">Проекты</h1>
         <Link href="/production" className="text-sm underline" data-testid="link-production">
