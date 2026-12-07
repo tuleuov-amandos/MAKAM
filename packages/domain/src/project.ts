@@ -8,7 +8,7 @@ import { createRoom, rectangleRoom, type Room } from "./room";
  * millimetres. Bump PROJECT_SCHEMA_VERSION and add a migration in
  * migrations.ts whenever this format changes.
  */
-export const PROJECT_SCHEMA_VERSION = 3;
+export const PROJECT_SCHEMA_VERSION = 4;
 
 /** Placement layer of an item: decides height defaults and which items can collide. */
 export const ITEM_KINDS = ["base", "wall", "tall", "appliance", "panel"] as const;
@@ -129,6 +129,43 @@ export interface ProjectDocument {
   view: ViewSettings;
   finishes: ProjectFinishes;
   kitchen: KitchenSettings;
+  calculation: CalculationAdjustments;
+}
+
+/**
+ * Manual corrections by the technologist to the calculated parts list (Этап 3).
+ * The calculation itself is not stored: it is recomputed from the design and
+ * the production settings, then these corrections are applied on top.
+ */
+export interface CalculationAdjustments {
+  /** By part key (see calculation-engine): changed sizes or quantity, or the part left out. */
+  overrides: Record<string, PartOverride>;
+  /** Parts added by hand (e.g. a filler strip). */
+  extraParts: ExtraPart[];
+  /** Hardware added by hand. */
+  extraHardware: ExtraHardware[];
+}
+
+export interface PartOverride {
+  length?: number;
+  width?: number;
+  quantity?: number;
+  excluded?: boolean;
+}
+
+export interface ExtraPart {
+  id: string;
+  name: string;
+  materialId: string;
+  length: number;
+  width: number;
+  quantity: number;
+}
+
+export interface ExtraHardware {
+  id: string;
+  hardwareId: string;
+  quantity: number;
 }
 
 const mm = z.number().int();
@@ -193,6 +230,35 @@ export const placedItemSchema = z.object({
   config: cabinetConfigSchema.nullable(),
 });
 
+const partKey = z.string().min(1).max(200);
+const catalogueId = z.string().min(1).max(64);
+const quantity = z.number().int().min(0).max(1000);
+
+export const calculationAdjustmentsSchema = z.object({
+  overrides: z.record(
+    partKey,
+    z.object({
+      length: positiveMm.max(10_000).optional(),
+      width: positiveMm.max(10_000).optional(),
+      quantity: quantity.optional(),
+      excluded: z.boolean().optional(),
+    }),
+  ),
+  extraParts: z
+    .array(
+      z.object({
+        id: z.string().min(1),
+        name: z.string().min(1).max(100),
+        materialId: catalogueId,
+        length: positiveMm.max(10_000),
+        width: positiveMm.max(10_000),
+        quantity: quantity.min(1),
+      }),
+    )
+    .max(500),
+  extraHardware: z.array(z.object({ id: z.string().min(1), hardwareId: catalogueId, quantity: quantity.min(1) })).max(500),
+});
+
 export const viewSettingsSchema = z.object({
   gridSize: z.number().int().min(1).max(1000),
   showGrid: z.boolean(),
@@ -208,6 +274,7 @@ export const projectDocumentSchema = z.object({
   view: viewSettingsSchema,
   finishes: z.object({ front: finishId, carcass: finishId }),
   kitchen: kitchenSettingsSchema,
+  calculation: calculationAdjustmentsSchema,
 });
 
 export const DEFAULT_VIEW: ViewSettings = {
@@ -250,7 +317,13 @@ export function createEmptyProject(): ProjectDocument {
     view: { ...DEFAULT_VIEW },
     finishes: { ...DEFAULT_FINISHES },
     kitchen: defaultKitchen(),
+    calculation: emptyAdjustments(),
   };
+}
+
+/** No manual corrections. */
+export function emptyAdjustments(): CalculationAdjustments {
+  return { overrides: {}, extraParts: [], extraHardware: [] };
 }
 
 export function footprint(item: Pick<PlacedItem, "x" | "y" | "width" | "depth" | "rotation">): OrientedRect {

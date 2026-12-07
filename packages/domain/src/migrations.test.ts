@@ -71,6 +71,7 @@ describe("migrateProjectDocument", () => {
     expect(doc.items[1]!.config).toBeNull();
     expect(doc.finishes).toEqual({ front: "navy", carcass: "white" });
     expect(doc.kitchen).toEqual(DEFAULT_KITCHEN);
+    expect(doc.calculation).toEqual({ overrides: {}, extraParts: [], extraHardware: [] });
   });
   it("rejects an invalid cabinet config", () => {
     const doc = createEmptyProject();
