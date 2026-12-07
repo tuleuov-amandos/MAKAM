@@ -18,6 +18,19 @@ const PlanCanvas = dynamic(() => import("./plan-canvas"), {
   loading: () => <p className="p-4 text-sm text-muted-foreground">Загрузка плана…</p>,
 });
 
+// WebGL is browser-only too; the 3D bundle loads only when the 3D view is opened.
+const Scene3D = dynamic(() => import("./scene-3d"), {
+  ssr: false,
+  loading: () => <p className="p-4 text-sm text-muted-foreground">Загрузка 3D…</p>,
+});
+
+type ViewMode = "plan" | "3d" | "split";
+const VIEW_MODES: { id: ViewMode; label: string }[] = [
+  { id: "plan", label: "План" },
+  { id: "3d", label: "3D" },
+  { id: "split", label: "План + 3D" },
+];
+
 export interface EditorProject {
   id: string;
   name: string;
@@ -47,7 +60,9 @@ export function Editor({ project }: { project: EditorProject }) {
   const [viewport, setViewport] = useState<Viewport>({ scale: 0.2, x: 40, y: 40 });
   const [size, setSize] = useState({ width: 0, height: 0 });
   const [spacePressed, setSpacePressed] = useState(false);
+  const [viewMode, setViewMode] = useState<ViewMode>("plan");
   const fitted = useRef(false);
+  const showPlan = viewMode !== "3d";
 
   const issues = useMemo(() => validateProject(doc), [doc]);
   const problemIds = useMemo(
@@ -59,6 +74,11 @@ export function Editor({ project }: { project: EditorProject }) {
     if (size.width === 0) return;
     setViewport(fitViewport(boundsOf(outerOutline(store.getState().doc.room)), size.width, size.height));
   }, [size, store]);
+
+  // The plan area changes size with the view mode: fit the plan again.
+  useEffect(() => {
+    fitted.current = false;
+  }, [viewMode]);
 
   useEffect(() => {
     if (!fitted.current && size.width > 0) {
@@ -203,25 +223,45 @@ export function Editor({ project }: { project: EditorProject }) {
           {status}
         </span>
         <div className="ml-auto flex flex-wrap items-center gap-1">
+          <div className="flex rounded-md border p-0.5" role="group" aria-label="Вид">
+            {VIEW_MODES.map((m) => (
+              <Button
+                key={m.id}
+                variant={viewMode === m.id ? "default" : "ghost"}
+                size="sm"
+                className="h-7"
+                aria-pressed={viewMode === m.id}
+                onClick={() => setViewMode(m.id)}
+                data-testid={`view-${m.id}`}
+              >
+                {m.label}
+              </Button>
+            ))}
+          </div>
+          <span className="mx-1 h-5 w-px bg-border" />
           <Button variant="ghost" size="sm" onClick={() => store.getState().undo()} disabled={!canUndo} title="Ctrl+Z">
             Отменить
           </Button>
           <Button variant="ghost" size="sm" onClick={() => store.getState().redo()} disabled={!canRedo} title="Ctrl+Shift+Z">
             Повторить
           </Button>
-          <span className="mx-1 h-5 w-px bg-border" />
-          <Button variant="ghost" size="icon" onClick={() => zoomBy(1 / 1.25)} title="Уменьшить" aria-label="Уменьшить">
-            −
-          </Button>
-          <span className="w-12 text-center text-xs tabular-nums text-muted-foreground" title="Масштаб, пикселей на метр">
-            {Math.round(viewport.scale * 1000)}
-          </span>
-          <Button variant="ghost" size="icon" onClick={() => zoomBy(1.25)} title="Увеличить" aria-label="Увеличить">
-            +
-          </Button>
-          <Button variant="ghost" size="sm" onClick={fit}>
-            Вписать
-          </Button>
+          {showPlan && (
+            <>
+              <span className="mx-1 h-5 w-px bg-border" />
+              <Button variant="ghost" size="icon" onClick={() => zoomBy(1 / 1.25)} title="Уменьшить" aria-label="Уменьшить">
+                −
+              </Button>
+              <span className="w-12 text-center text-xs tabular-nums text-muted-foreground" title="Масштаб, пикселей на метр">
+                {Math.round(viewport.scale * 1000)}
+              </span>
+              <Button variant="ghost" size="icon" onClick={() => zoomBy(1.25)} title="Увеличить" aria-label="Увеличить">
+                +
+              </Button>
+              <Button variant="ghost" size="sm" onClick={fit}>
+                Вписать
+              </Button>
+            </>
+          )}
           <span className="mx-1 h-5 w-px bg-border" />
           <Button size="sm" onClick={() => void save()} disabled={saveState.kind === "saving"} title="Ctrl+S" data-testid="save">
             Сохранить
@@ -234,15 +274,29 @@ export function Editor({ project }: { project: EditorProject }) {
           <PalettePanel store={store} onMessage={setMessage} />
           <Section2Help />
         </aside>
-        <main className="relative order-1 min-h-[50vh] flex-1 overflow-hidden md:order-2 md:min-h-0">
-          <PlanCanvas
-            store={store}
-            viewport={viewport}
-            onViewportChange={setViewport}
-            onSizeChange={setSize}
-            problemIds={problemIds}
-            spacePressed={spacePressed}
-          />
+        <main
+          className={cn(
+            "relative order-1 flex min-h-[50vh] flex-1 overflow-hidden md:order-2 md:min-h-0",
+            viewMode === "split" ? "flex-col lg:flex-row" : "",
+          )}
+        >
+          {showPlan && (
+            <div className="relative min-h-0 min-w-0 flex-1">
+              <PlanCanvas
+                store={store}
+                viewport={viewport}
+                onViewportChange={setViewport}
+                onSizeChange={setSize}
+                problemIds={problemIds}
+                spacePressed={spacePressed}
+              />
+            </div>
+          )}
+          {viewMode !== "plan" && (
+            <div className={cn("relative min-h-0 min-w-0 flex-1", viewMode === "split" ? "border-t lg:border-t-0 lg:border-l" : "")}>
+              <Scene3D store={store} problemIds={problemIds} />
+            </div>
+          )}
           {message && (
             <div className="absolute top-3 left-1/2 -translate-x-1/2 rounded-md border bg-card px-3 py-2 text-sm shadow" role="status">
               {message}

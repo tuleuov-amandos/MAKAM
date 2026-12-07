@@ -142,3 +142,47 @@ test("configure cabinets from the catalogue and keep the settings after reload",
   expect(errors).toEqual([]);
   expect((await request.delete(`/api/projects/${id}`)).status()).toBe(204);
 });
+
+test("3D view shows the same project and selects cabinets by click", async ({ page, request }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+
+  await page.goto("/projects");
+  await page.getByLabel("Название").fill("E2E 3D");
+  await page.getByTestId("create-project-submit").click();
+  await expect(page).toHaveURL(/\/projects\/[^/]+$/);
+  const id = page.url().split("/").pop()!;
+  await expect(page.getByTestId("save-status")).toHaveText("Сохранено");
+
+  // A pantry in the middle of the 3000 × 2500 room: the 3D camera looks at the room centre.
+  await page.getByTestId("add-tall-pantry").click();
+  await page.getByLabel("X центра").fill("1500");
+  await page.getByLabel("X центра").press("Enter");
+  await page.getByTestId("prop-y").fill("1250");
+  await page.getByTestId("prop-y").press("Enter");
+  await page.getByTestId("add-base-drawers").click();
+
+  await page.getByTestId("view-3d").click();
+  const scene = page.getByTestId("scene-3d");
+  await expect(scene.locator("canvas")).toBeVisible();
+  await expect(scene).toHaveAttribute("data-items", "2");
+  // The plan is hidden in 3D-only mode; editing still works from the panels.
+  await expect(page.getByTestId("plan-canvas")).toHaveCount(0);
+  await expect(page.getByTestId("prop-drawers")).toHaveValue("3");
+
+  // Clicking empty space clears the selection; clicking the pantry selects it.
+  const box = (await scene.boundingBox())!;
+  await page.mouse.click(box.x + 10, box.y + box.height - 10);
+  await expect(page.getByTestId("cabinet-fields")).toHaveCount(0);
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await expect(page.getByTestId("prop-front")).toHaveValue("door-left");
+  await expect(page.getByLabel("X центра")).toHaveValue("1500");
+
+  // Both views side by side.
+  await page.getByTestId("view-split").click();
+  await expect(page.getByTestId("plan-canvas").locator("canvas").first()).toBeVisible();
+  await expect(scene.locator("canvas")).toBeVisible();
+
+  expect(errors).toEqual([]);
+  expect((await request.delete(`/api/projects/${id}`)).status()).toBe(204);
+});
