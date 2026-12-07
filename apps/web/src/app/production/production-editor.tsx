@@ -38,6 +38,7 @@ interface Field {
   type: "text" | "int" | "tenths" | "select" | "bool";
   options?: readonly (readonly [string, string])[];
   optional?: boolean;
+  placeholder?: string;
 }
 
 const FIELDS: Record<CatalogueName, Field[]> = {
@@ -53,8 +54,8 @@ const FIELDS: Record<CatalogueName, Field[]> = {
   ],
   "edge-bands": [
     { key: "name", label: "Название", type: "text" },
-    { key: "thicknessTenthMm", label: "Толщина, мм", type: "tenths" },
-    { key: "width", label: "Ширина, мм", type: "int" },
+    { key: "thicknessTenthMm", label: "Толщина, мм", type: "tenths", placeholder: "например 0,4 или 2" },
+    { key: "width", label: "Ширина, мм", type: "int", placeholder: "например 22" },
   ],
   hardware: [
     { key: "name", label: "Название", type: "text" },
@@ -105,6 +106,9 @@ function CatalogueSection({ name, entries, onChange }: { name: CatalogueName; en
       else {
         const n = Number(raw.replace(",", "."));
         if (raw === "" || !Number.isFinite(n)) return setError(`${f.label}: введите число`);
+        if (f.type === "tenths" && (n < 0.1 || n > 10 || Math.round(n * 10) !== n * 10)) {
+          return setError(`${f.label}: толщина кромки — от 0,1 до 10 мм, с одним знаком после запятой (например 0,4 или 2)`);
+        }
         body[f.key] = f.type === "tenths" ? Math.round(n * 10) : n;
       }
     }
@@ -196,6 +200,7 @@ function CatalogueSection({ name, entries, onChange }: { name: CatalogueName; en
                 <Input
                   id={id}
                   inputMode={f.type === "text" ? undefined : "decimal"}
+                  placeholder={f.placeholder}
                   value={draft[f.key] ?? ""}
                   onChange={(e) => setDraft({ ...draft, [f.key]: e.target.value })}
                 />

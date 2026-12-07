@@ -51,7 +51,11 @@ export const materialInputSchema = z.object({
 export const edgeBandInputSchema = z.object({
   name,
   /** Tenths of a millimetre: 0.4 mm → 4. */
-  thicknessTenthMm: z.number().int().min(1).max(100),
+  thicknessTenthMm: z
+    .number()
+    .int("Толщина кромки — с одним знаком после запятой")
+    .min(1, "Толщина кромки — от 0,1 до 10 мм")
+    .max(100, "Толщина кромки — от 0,1 до 10 мм (например 0,4 или 2)"),
   width: mm(200),
 });
 export const hardwareInputSchema = z.object({
