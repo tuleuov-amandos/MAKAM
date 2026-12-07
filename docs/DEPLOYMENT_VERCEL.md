@@ -53,7 +53,7 @@ Production **не запускается** без отдельного разр�
 |---|---|---|
 | `DATABASE_URL` | pooled URL базы `preview` | pooled URL `production` |
 | `DIRECT_URL` | direct URL базы `preview` | direct URL `production` |
-| `AUTH_SECRET` | пока не нужен (Этап 5) | — |
+| `AUTH_SECRET` | не нужен: сессии хранятся в БД | — |
 | `NEXT_PUBLIC_APP_URL` | URL Preview (необязательно) | домен |
 
 Значения не коммитятся и не пишутся в логи. `VERCEL_ENV` и `VERCEL_GIT_COMMIT_SHA`
