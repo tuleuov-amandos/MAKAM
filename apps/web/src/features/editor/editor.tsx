@@ -40,6 +40,9 @@ export interface EditorProject {
 
 type SaveState = { kind: "idle" } | { kind: "saving" } | { kind: "error"; message: string };
 
+/** Autosave delay after the last change. */
+export const AUTOSAVE_DELAY_MS = 3000;
+
 const ARROW_STEP = 10;
 const ARROW_STEP_LARGE = 100;
 
@@ -185,6 +188,14 @@ export function Editor({ project }: { project: EditorProject }) {
   }, [store, save]);
 
   // Warn before leaving with unsaved changes.
+  // Autosave a few seconds after the last change. After an error (e.g. the
+  // project was changed in another window) it waits for a manual save.
+  useEffect(() => {
+    if (!dirty || saveState.kind !== "idle") return;
+    const t = setTimeout(() => void save(), AUTOSAVE_DELAY_MS);
+    return () => clearTimeout(t);
+  }, [doc, dirty, saveState.kind, save]);
+
   useEffect(() => {
     if (!dirty) return;
     const onBeforeUnload = (e: BeforeUnloadEvent) => e.preventDefault();

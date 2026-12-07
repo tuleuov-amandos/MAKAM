@@ -254,3 +254,20 @@ test("a new project gets the chosen room size and kitchen furniture", async ({ p
   expect(kinds).toContain("appliance");
   expect((await request.delete(`/api/projects/${id}`)).status()).toBe(204);
 });
+
+test("changes are saved automatically", async ({ page, request }) => {
+  await page.goto("/projects");
+  await page.getByLabel("Название").fill("E2E автосохранение");
+  await page.getByTestId("create-project-submit").click();
+  await expect(page).toHaveURL(/\/projects\/[^/]+$/);
+  const id = page.url().split("/").pop()!;
+
+  await page.getByTestId("room-wall-0").fill("3300");
+  await page.getByTestId("room-wall-0").press("Enter");
+  await expect(page.getByTestId("save-status")).toHaveText("Есть несохранённые изменения");
+  // No save button pressed: the editor saves by itself a few seconds later.
+  await expect(page.getByTestId("save-status")).toHaveText("Сохранено", { timeout: 10_000 });
+  await page.reload();
+  await expect(page.getByTestId("room-wall-0")).toHaveValue("3300");
+  expect((await request.delete(`/api/projects/${id}`)).status()).toBe(204);
+});

@@ -22,7 +22,7 @@
   (`scripts/preview-migrate.mjs`); проверено: `/api/health` → `schema: ok` (`64d6c4c`, `7512817`)
 - [x] Работающий Vercel Preview: `/api/health` → `database: ok`
 - [x] `/api/health` проверяет наличие таблиц из миграций (`schema`)
-- [ ] Доступ Claude на запись в GitHub (сейчас код отправляется с компьютера владельца)
+- [x] Доступ Claude на запись в GitHub (push в `develop` из облачной сессии)
 
 Известно: до подключения проекта Vercel один раз собрал Production из `main` (только README).
 Защита `ignoreCommand` попадёт в `main` вместе со слиянием `develop`; до этого не пушить в `main`.

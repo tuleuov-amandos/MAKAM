@@ -1,16 +1,14 @@
 "use client";
 
 import {
+  itemClearances,
+  type ProjectDocument,
   add,
   boundsOf,
-  footprint,
   itemCorners,
-  localToWorld,
   moveRoomVertex,
   normalizeAngle,
   outerOutline,
-  pointInPolygon,
-  rayToPolygon,
   rotate,
   scale as scaleVec,
   snapItem,
@@ -25,7 +23,7 @@ import {
   type SnapGuide,
   type Wall,
 } from "@makam/domain";
-import type Konva from "konva";
+import Konva from "konva";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Circle, Group, Layer, Line, Rect, Stage, Text, Transformer } from "react-konva";
 import { useStore } from "zustand";
@@ -105,6 +103,7 @@ export default function PlanCanvas({
   const transformerRef = useRef<Konva.Transformer>(null);
   const dragRef = useRef<DragState | null>(null);
   const panRef = useRef<Point | null>(null);
+  const pinchRef = useRef<{ distance: number; center: Point } | null>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
   const [guides, setGuides] = useState<SnapGuide[]>([]);
   const [band, setBand] = useState<Band | null>(null);
@@ -221,7 +220,25 @@ export default function PlanCanvas({
     return target === stageRef.current || target.name() === "floor" || target.name() === "grid";
   }
 
+  /** Two touches: their distance and midpoint in stage (screen) pixels. */
+  function touchPair(evt: TouchEvent) {
+    const [a, b] = [evt.touches[0], evt.touches[1]];
+    const rect = stageRef.current?.container().getBoundingClientRect();
+    if (!a || !b || !rect) return null;
+    return {
+      distance: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY),
+      center: { x: (a.clientX + b.clientX) / 2 - rect.left, y: (a.clientY + b.clientY) / 2 - rect.top },
+    };
+  }
+
   function onStagePointerDown(e: Konva.KonvaEventObject<MouseEvent | TouchEvent>) {
+    if ("touches" in e.evt && e.evt.touches.length >= 2) {
+      // Pinch zoom: stop any drag or selection band the first finger started.
+      Konva.stages.forEach((st) => st.find(".item").forEach((n) => n.isDragging() && n.stopDrag()));
+      setBand(null);
+      pinchRef.current = touchPair(e.evt);
+      return;
+    }
     const evt = e.evt as MouseEvent;
     const button = "button" in evt ? evt.button : 0;
     if (button === 1 || button === 2 || (button === 0 && spacePressed)) {
@@ -234,7 +251,19 @@ export default function PlanCanvas({
     if (p) setBand({ from: p, to: p, additive: Boolean(evt.shiftKey) });
   }
 
-  function onStagePointerMove() {
+  function onStagePointerMove(e: Konva.KonvaEventObject<MouseEvent | TouchEvent>) {
+    if (pinchRef.current && "touches" in e.evt && e.evt.touches.length >= 2) {
+      e.evt.preventDefault();
+      const now = touchPair(e.evt);
+      if (!now || pinchRef.current.distance === 0) return;
+      const prev = pinchRef.current;
+      const scale = clampScale(viewport.scale * (now.distance / prev.distance));
+      // Keep the world point under the previous midpoint under the new midpoint.
+      const world = { x: (prev.center.x - viewport.x) / viewport.scale, y: (prev.center.y - viewport.y) / viewport.scale };
+      onViewportChange({ scale, x: now.center.x - world.x * scale, y: now.center.y - world.y * scale });
+      pinchRef.current = now;
+      return;
+    }
     if (panRef.current) {
       const p = stageRef.current?.getPointerPosition();
       if (!p) return;
@@ -250,6 +279,7 @@ export default function PlanCanvas({
 
   function onStagePointerUp() {
     panRef.current = null;
+    pinchRef.current = null;
     if (!band) return;
     const b = { minX: Math.min(band.from.x, band.to.x), maxX: Math.max(band.from.x, band.to.x), minY: Math.min(band.from.y, band.to.y), maxY: Math.max(band.from.y, band.to.y) };
     setBand(null);
@@ -429,7 +459,9 @@ export default function PlanCanvas({
                   />
                   <Text
                     x={-item.width / 2}
-                    y={-fontSize}
+                    // Wall cabinets are labelled at their back, base cabinets at their
+                    // front, so the labels of a wall cabinet above a base one do not overlap.
+                    y={isWallCabinet ? -item.depth / 2 + 0.3 * fontSize : item.depth / 2 - 2.5 * fontSize}
                     width={item.width}
                     align="center"
                     text={`${item.name}\n${item.width}×${item.depth}`}
@@ -479,7 +511,7 @@ export default function PlanCanvas({
             )}
           </Layer>
           <Layer listening={false}>
-            {single && <Clearances item={single} vertices={room.vertices} k={k} />}
+            {single && <Clearances item={single} doc={doc} k={k} />}
             {band && (
               <Rect
                 x={Math.min(band.from.x, band.to.x)}
@@ -640,29 +672,21 @@ function WallDimension({ wall, offset, k }: { wall: Wall; offset: number; k: num
  * Distances from the selected item's sides to the walls, measured
  * perpendicular to each side from its midpoint.
  */
-function Clearances({ item, vertices, k }: { item: PlacedItem; vertices: Point[]; k: number }) {
-  const rect = footprint(item);
-  const sides: { local: Point; dir: Point }[] = [
-    { local: { x: -item.width / 2, y: 0 }, dir: { x: -1, y: 0 } },
-    { local: { x: item.width / 2, y: 0 }, dir: { x: 1, y: 0 } },
-    { local: { x: 0, y: item.depth / 2 }, dir: { x: 0, y: 1 } },
-    { local: { x: 0, y: -item.depth / 2 }, dir: { x: 0, y: -1 } },
-  ];
+/**
+ * Free distances from the selected item's sides to the nearest wall or
+ * neighbouring cabinet at the same height (see itemClearances).
+ */
+function Clearances({ item, doc, k }: { item: PlacedItem; doc: ProjectDocument; k: number }) {
   const width = 120 * k;
   return (
     <Group>
-      {sides.map((s, i) => {
-        const origin = localToWorld(rect, s.local);
-        const dir = rotate(s.dir, item.rotation);
-        if (!pointInPolygon(origin, vertices)) return null;
-        const d = rayToPolygon(origin, dir, vertices);
-        if (d === null || d < 1) return null;
-        const end = add(origin, scaleVec(dir, d));
-        if (!pointInPolygon(add(origin, scaleVec(dir, d / 2)), vertices)) return null;
-        const mid = add(scaleVec(add(origin, end), 0.5), scaleVec(rotate(dir, 90), 8 * k));
+      {itemClearances(item, doc.room, doc.items).map((c) => {
+        const dir = { x: (c.to.x - c.from.x) / c.distance, y: (c.to.y - c.from.y) / c.distance };
+        const mid = add(scaleVec(add(c.from, c.to), 0.5), scaleVec(rotate(dir, 90), 8 * k));
+        const color = c.target === "item" ? COLORS.windowStroke : COLORS.accent;
         return (
-          <Group key={i}>
-            <Line points={[origin.x, origin.y, end.x, end.y]} stroke={COLORS.accent} strokeWidth={1} dash={[5, 4]} strokeScaleEnabled={false} />
+          <Group key={c.side}>
+            <Line points={[c.from.x, c.from.y, c.to.x, c.to.y]} stroke={color} strokeWidth={1} dash={[5, 4]} strokeScaleEnabled={false} />
             <Text
               x={mid.x}
               y={mid.y}
@@ -671,9 +695,9 @@ function Clearances({ item, vertices, k }: { item: PlacedItem; vertices: Point[]
               width={width}
               align="center"
               rotation={readableAngle(dir)}
-              text={String(Math.round(d))}
+              text={String(Math.round(c.distance))}
               fontSize={11 * k}
-              fill={COLORS.accent}
+              fill={color}
               fontStyle="bold"
             />
           </Group>
