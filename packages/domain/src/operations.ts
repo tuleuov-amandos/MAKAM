@@ -1,5 +1,13 @@
 import { add, boundsOf, normalizeAngle, rotate, sub, type Point } from "./geometry";
-import { itemCorners, type PlacedItem, type ProjectDocument } from "./project";
+import {
+  cabinetConfigSchema,
+  itemCorners,
+  projectDocumentSchema,
+  type CabinetConfig,
+  type PlacedItem,
+  type ProjectDocument,
+  type ProjectFinishes,
+} from "./project";
 import { newId } from "./presets";
 import { validateRoom, type Opening, type Room } from "./room";
 
@@ -47,6 +55,28 @@ export function updateItem(doc: ProjectDocument, id: string, patch: ItemPatch): 
       i.id === id ? { ...i, ...patch, ...(patch.rotation !== undefined ? { rotation: normalizeAngle(patch.rotation) } : {}) } : i,
     ),
   };
+}
+
+/**
+ * Changes the parameters of a cabinet. Throws RangeError for a plain box
+ * (no config) or an invalid value. Which fronts a cabinet type allows is
+ * checked by the cabinet library, which offers only those in the editor.
+ */
+export function updateItemConfig(doc: ProjectDocument, id: string, patch: Partial<CabinetConfig>): ProjectDocument {
+  const item = doc.items.find((i) => i.id === id);
+  if (!item) throw new RangeError("Модуль не найден");
+  if (!item.config) throw new RangeError("У габаритного блока нет параметров шкафа");
+  const parsed = cabinetConfigSchema.safeParse({ ...item.config, ...patch });
+  if (!parsed.success) throw new RangeError("Недопустимые параметры шкафа");
+  const config = parsed.data;
+  return { ...doc, items: doc.items.map((i) => (i.id === id ? { ...i, config } : i)) };
+}
+
+/** Changes the project's default finishes. Throws RangeError for an invalid id. */
+export function setProjectFinishes(doc: ProjectDocument, patch: Partial<ProjectFinishes>): ProjectDocument {
+  const parsed = projectDocumentSchema.shape.finishes.safeParse({ ...doc.finishes, ...patch });
+  if (!parsed.success) throw new RangeError("Недопустимая отделка");
+  return { ...doc, finishes: parsed.data };
 }
 
 export function moveItems(doc: ProjectDocument, ids: readonly string[], dx: number, dy: number): ProjectDocument {

@@ -7,7 +7,9 @@ import {
   removeItems,
   reorderItems,
   rotateItems,
+  setProjectFinishes,
   updateItem,
+  updateItemConfig,
   updateOpening,
 } from "./operations";
 import { createEmptyProject, type PlacedItem, type ProjectDocument } from "./project";
@@ -107,5 +109,36 @@ describe("openings", () => {
     expect(updateOpening(doc, id, { width: 1000 }).room.openings[0]!.width).toBe(1000);
     // 3000 mm wall: offset 900 + width 2500 does not fit.
     expect(() => updateOpening(doc, id, { width: 2500 })).toThrow(/выходит за пределы стены/);
+  });
+});
+
+describe("updateItemConfig", () => {
+  const cabinet = (): PlacedItem => ({
+    ...box("a", 300),
+    catalogId: "base-door",
+    config: { front: "door-left", drawerCount: 1, shelves: 1, frontFinish: null, carcassFinish: null },
+  });
+  const docWith = (item: PlacedItem) => addItems(createEmptyProject(), [item]);
+
+  it("changes cabinet parameters without touching other fields", () => {
+    const doc = updateItemConfig(docWith(cabinet()), "a", { front: "drawers", drawerCount: 3 });
+    expect(doc.items[0]!.config).toEqual({ front: "drawers", drawerCount: 3, shelves: 1, frontFinish: null, carcassFinish: null });
+    expect(doc.items[0]!.width).toBe(600);
+  });
+  it("rejects values outside the allowed range", () => {
+    expect(() => updateItemConfig(docWith(cabinet()), "a", { drawerCount: 0 })).toThrow(RangeError);
+    expect(() => updateItemConfig(docWith(cabinet()), "a", { shelves: 11 })).toThrow(RangeError);
+  });
+  it("refuses plain boxes, which have no cabinet parameters", () => {
+    expect(() => updateItemConfig(docWith(box("a", 300)), "a", { shelves: 2 })).toThrow(RangeError);
+  });
+});
+
+describe("setProjectFinishes", () => {
+  it("changes one default finish", () => {
+    expect(setProjectFinishes(createEmptyProject(), { front: "oak" }).finishes).toEqual({ front: "oak", carcass: "white" });
+  });
+  it("rejects an empty id", () => {
+    expect(() => setProjectFinishes(createEmptyProject(), { front: "" })).toThrow(RangeError);
   });
 });

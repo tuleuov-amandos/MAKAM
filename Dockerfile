@@ -8,6 +8,9 @@ FROM ${NODE_IMAGE} AS deps
 WORKDIR /app
 COPY package.json package-lock.json ./
 COPY apps/web/package.json apps/web/package.json
+# Workspace packages must be present for npm ci to link them.
+COPY packages/domain/package.json packages/domain/package.json
+COPY packages/cabinet-library/package.json packages/cabinet-library/package.json
 # postinstall runs `prisma generate`, which needs the schema and config.
 COPY apps/web/prisma apps/web/prisma
 COPY apps/web/prisma.config.ts apps/web/prisma.config.ts
