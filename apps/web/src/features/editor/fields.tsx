@@ -148,3 +148,40 @@ export function tryChange(fn: () => void): string | null {
     throw e;
   }
 }
+
+/** Labelled native select; native so it works with keyboard and on touch screens. */
+export function SelectField<T extends string>({
+  label,
+  value,
+  options,
+  onChange,
+  testId,
+}: {
+  label: string;
+  value: T;
+  options: readonly { value: T; label: string }[];
+  onChange: (v: T) => void;
+  testId?: string;
+}) {
+  const id = useId();
+  return (
+    <div className="grid min-w-0 gap-1">
+      <label htmlFor={id} className="text-xs text-muted-foreground">
+        {label}
+      </label>
+      <select
+        id={id}
+        className="h-8 min-w-0 rounded-md border bg-card px-2 text-sm"
+        value={value}
+        data-testid={testId}
+        onChange={(e) => onChange(e.target.value as T)}
+      >
+        {options.map((o) => (
+          <option key={o.value} value={o.value}>
+            {o.label}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+}

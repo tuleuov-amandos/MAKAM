@@ -8,7 +8,7 @@ import {
   type ProjectDocument,
   type ProjectFinishes,
 } from "./project";
-import { newId } from "./presets";
+import { newId } from "./ids";
 import { validateRoom, type Opening, type Room } from "./room";
 
 /**

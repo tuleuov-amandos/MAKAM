@@ -24,7 +24,7 @@ test("create a project, place a module, edit, undo, snap, save and reload", asyn
   expect(overflow.every((px) => px <= 0)).toBe(true);
 
   // New modules are placed along the first wall, back to the wall, side by side.
-  await page.getByTestId("add-base-600").click();
+  await page.getByTestId("add-base-door").click();
   await expect(page.getByTestId("prop-width")).toHaveValue("600");
   await expect(page.getByTestId("prop-y")).toHaveValue("280");
   await expect(page.getByTestId("save-status")).toHaveText("Есть несохранённые изменения");
@@ -91,4 +91,54 @@ test("a stale save is refused instead of overwriting newer work", async ({ reque
   expect((await save(full.updatedAt)).status()).toBe(200);
   expect((await save(full.updatedAt)).status()).toBe(409);
   expect((await request.delete(`/api/projects/${project.id}`)).status()).toBe(204);
+});
+
+test("configure cabinets from the catalogue and keep the settings after reload", async ({ page, request }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+
+  await page.goto("/projects");
+  await page.getByLabel("Название").fill("E2E каталог");
+  await page.getByTestId("create-project-submit").click();
+  await expect(page).toHaveURL(/\/projects\/[^/]+$/);
+  const id = page.url().split("/").pop()!;
+  await expect(page.getByTestId("save-status")).toHaveText("Сохранено");
+
+  // Project default finish for fronts.
+  await page.getByTestId("project-front-finish").selectOption("graphite");
+
+  // A drawer unit: only drawers are offered, so there is no front selector.
+  await page.getByTestId("add-base-drawers").click();
+  await expect(page.getByTestId("prop-front")).toHaveCount(0);
+  await expect(page.getByTestId("prop-drawers")).toHaveValue("3");
+  await page.getByTestId("prop-drawers").fill("4");
+  await page.getByTestId("prop-drawers").press("Enter");
+  await page.getByTestId("prop-drawers").fill("9");
+  await page.getByTestId("prop-drawers").press("Enter");
+  await expect(page.getByText("Целое число от 0 до 6")).toBeVisible();
+  await page.getByTestId("prop-drawers").press("Escape");
+
+  // A door unit: switch to two doors and an own front finish.
+  await page.getByTestId("add-base-door").click();
+  await expect(page.getByTestId("prop-front")).toHaveValue("door-left");
+  await page.getByTestId("prop-front").selectOption("double-door");
+  await page.getByTestId("prop-front-finish").selectOption("oak");
+  await page.getByTestId("prop-shelves").fill("2");
+  await page.getByTestId("prop-shelves").press("Enter");
+
+  await page.keyboard.press("Control+s");
+  await expect(page.getByTestId("save-status")).toHaveText("Сохранено");
+
+  const { project } = await (await request.get(`/api/projects/${id}`)).json();
+  expect(project.document.finishes.front).toBe("graphite");
+  const [drawers, doors] = project.document.items;
+  expect(drawers).toMatchObject({ catalogId: "base-drawers", config: { front: "drawers", drawerCount: 4 } });
+  expect(doors).toMatchObject({ catalogId: "base-door", config: { front: "double-door", shelves: 2, frontFinish: "oak" } });
+
+  await page.reload();
+  await expect(page.getByTestId("plan-canvas").locator("canvas").first()).toBeVisible();
+  await expect(page.getByTestId("project-front-finish")).toHaveValue("graphite");
+
+  expect(errors).toEqual([]);
+  expect((await request.delete(`/api/projects/${id}`)).status()).toBe(204);
 });

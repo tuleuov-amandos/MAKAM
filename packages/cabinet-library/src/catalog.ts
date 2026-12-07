@@ -6,7 +6,7 @@ import { newId, type CabinetConfig, type FrontLayout, type ItemKind, type Placed
  * edits sizes and parameters per cabinet.
  *
  * The starting sizes are the same planning sizes stage 1 used for its boxes
- * (presets.ts in @makam/domain). They are NOT production rules: carcass parts,
+ * (габаритные блоки). They are NOT production rules: carcass parts,
  * front sizes, hinges and runners come from the calculation engine (Этап 3).
  */
 export type CabinetCategory = "base" | "wall" | "tall" | "appliance";

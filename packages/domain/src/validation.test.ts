@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { migrateProjectDocument, ProjectMigrationError } from "./migrations";
-import { ITEM_PRESETS, itemFromPreset } from "./presets";
+import { newId } from "./ids";
 import { createEmptyProject, PROJECT_SCHEMA_VERSION, type PlacedItem, type ProjectDocument } from "./project";
 import { findCollisions, itemsCollide, validateProject } from "./validation";
 
@@ -71,7 +71,7 @@ describe("validateProject", () => {
 
 describe("migrateProjectDocument", () => {
   it("accepts a current document (round trip through JSON)", () => {
-    const d = doc([itemFromPreset(ITEM_PRESETS[0]!, { x: 300, y: 280 })]);
+    const d = doc([box({ x: 300, y: 280 })]);
     expect(migrateProjectDocument(JSON.parse(JSON.stringify(d)))).toEqual(d);
   });
   it("rejects a document from a newer app version", () => {
@@ -89,15 +89,9 @@ describe("migrateProjectDocument", () => {
   });
 });
 
-describe("presets", () => {
-  it("every preset produces a valid item", () => {
-    for (const p of ITEM_PRESETS) {
-      const d = doc([itemFromPreset(p, { x: 1500, y: 1250 })]);
-      expect(() => migrateProjectDocument(d)).not.toThrow();
-    }
-  });
+describe("newId", () => {
   it("generates distinct ids", () => {
-    const ids = new Set(Array.from({ length: 1000 }, () => itemFromPreset(ITEM_PRESETS[0]!, { x: 0, y: 0 }).id));
+    const ids = new Set(Array.from({ length: 1000 }, () => newId()));
     expect(ids.size).toBe(1000);
   });
 });

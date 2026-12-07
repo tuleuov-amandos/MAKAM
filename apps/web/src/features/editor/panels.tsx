@@ -5,17 +5,21 @@ import {
   addOpening,
   boundsOf,
   findFreePlacement,
-  ITEM_PRESETS,
-  itemFromPreset,
+  MAX_DRAWERS,
+  MAX_SHELVES,
   pointInPolygon,
   polygonArea,
   removeOpening,
   reorderItems,
+  setProjectFinishes,
   setRoom,
   setWallLength,
   updateItem,
+  updateItemConfig,
   updateOpening,
   wallsOf,
+  type CabinetConfig,
+  type FrontLayout,
   type Issue,
   type Opening,
   type OpeningKind,
@@ -23,9 +27,19 @@ import {
   type ProjectDocument,
   type ViewSettings,
 } from "@makam/domain";
+import {
+  allowedFronts,
+  CABINET_TYPES,
+  cabinetFromType,
+  cabinetType,
+  CATEGORY_NAMES,
+  FINISHES,
+  FRONT_NAMES,
+  type CabinetCategory,
+} from "@makam/cabinet-library";
 import { useStore } from "zustand";
 import { Button } from "@/components/ui/button";
-import { NumberField, Section, TextField, Toggle, tryChange } from "./fields";
+import { NumberField, Section, SelectField, TextField, Toggle, tryChange } from "./fields";
 import type { EditorStore } from "./store";
 
 const KIND_LABEL: Record<PlacedItem["kind"], string> = {
@@ -35,6 +49,11 @@ const KIND_LABEL: Record<PlacedItem["kind"], string> = {
   appliance: "Техника",
   panel: "Панель",
 };
+
+const CATEGORIES: CabinetCategory[] = ["base", "wall", "tall", "appliance"];
+
+const FINISH_OPTIONS = FINISHES.map((f) => ({ value: f.id, label: f.name }));
+const PROJECT_DEFAULT = "__project__";
 
 const OPENING_LABEL: Record<OpeningKind, string> = { window: "Окно", door: "Дверь", utility: "Точка подключения" };
 /** Past participle agreeing with the gender of OPENING_LABEL (окно — ср., дверь/точка — ж.). */
@@ -60,10 +79,10 @@ export function PalettePanel({ store, onMessage }: { store: EditorStore; onMessa
   const apply = useStore(store, (s) => s.apply);
   const selection = useStore(store, (s) => s.selection);
 
-  function addPreset(presetId: string) {
-    const preset = ITEM_PRESETS.find((p) => p.id === presetId)!;
+  function addCabinet(typeId: string) {
+    const type = cabinetType(typeId)!;
     const doc = store.getState().doc;
-    const item = itemFromPreset(preset, placementPoint(doc));
+    const item = cabinetFromType(type, placementPoint(doc));
     const free = findFreePlacement(doc, item);
     if (!free) onMessage("Свободного места у стен нет — модуль поставлен в центр, переместите его.");
     const placed = free ?? item;
@@ -92,28 +111,31 @@ export function PalettePanel({ store, onMessage }: { store: EditorStore; onMessa
 
   return (
     <>
-      <Section title="Модули">
+      <Section title="Каталог">
         <p className="text-xs text-muted-foreground">
-          Габаритные блоки для планировки. Конструкция шкафов и расчёт деталей появятся в следующих этапах.
+          Размеры и фасады меняются в свойствах шкафа. Детали, кромка и фурнитура рассчитываются на следующем этапе.
         </p>
-        <div className="grid grid-cols-1 gap-1.5">
-          {ITEM_PRESETS.map((p) => (
-            <Button
-              key={p.id}
-              variant="outline"
-              size="sm"
-              className="h-auto min-w-0 justify-between py-1.5"
-              onClick={() => addPreset(p.id)}
-              title={`${p.name} ${p.width}×${p.depth}`}
-              data-testid={`add-${p.id}`}
-            >
-              <span className="min-w-0 truncate">{p.name}</span>
-              <span className="shrink-0 text-muted-foreground tabular-nums">
-                {p.width}×{p.depth}
-              </span>
-            </Button>
-          ))}
-        </div>
+        {CATEGORIES.map((category) => (
+          <div key={category} className="grid grid-cols-1 gap-1.5">
+            <h3 className="text-xs font-medium text-muted-foreground">{CATEGORY_NAMES[category]}</h3>
+            {CABINET_TYPES.filter((t) => t.category === category).map((t) => (
+              <Button
+                key={t.id}
+                variant="outline"
+                size="sm"
+                className="h-auto min-w-0 justify-between py-1.5"
+                onClick={() => addCabinet(t.id)}
+                title={`${t.name}: ${t.description}`}
+                data-testid={`add-${t.id}`}
+              >
+                <span className="min-w-0 truncate">{t.name}</span>
+                <span className="shrink-0 text-muted-foreground tabular-nums">
+                  {t.width}×{t.depth}
+                </span>
+              </Button>
+            ))}
+          </div>
+        ))}
       </Section>
       <Section title="Проёмы и точки">
         <div className="grid gap-1.5">
@@ -152,7 +174,7 @@ function ItemProperties({ store, item }: { store: EditorStore; item: PlacedItem 
   const set = (patch: Parameters<typeof updateItem>[2]) => tryChange(() => apply((d) => updateItem(d, item.id, patch)));
   const int = (v: number) => (Number.isInteger(v) ? null : "Только целые миллиметры");
   return (
-    <Section title={`${KIND_LABEL[item.kind]} модуль`}>
+    <Section title={item.config ? item.name : `${KIND_LABEL[item.kind]} модуль`}>
       <TextField label="Название" value={item.name} onCommit={(name) => set({ name })} />
       <div className="grid grid-cols-2 gap-2">
         <NumberField label="Ширина" value={item.width} onCommit={(width) => int(width) ?? set({ width })} testId="prop-width" />
@@ -163,8 +185,64 @@ function ItemProperties({ store, item }: { store: EditorStore; item: PlacedItem 
         <NumberField label="Y центра" value={item.y} onCommit={(y) => set({ y })} testId="prop-y" />
         <NumberField label="Поворот" value={item.rotation} suffix="°" onCommit={(rotation) => set({ rotation })} testId="prop-rotation" />
       </div>
+      {item.config && <CabinetFields store={store} item={item} config={item.config} />}
       <SelectionActions store={store} />
     </Section>
+  );
+}
+
+/** Parameters of a cabinet from the catalogue: fronts, drawers, shelves, finishes. */
+function CabinetFields({ store, item, config }: { store: EditorStore; item: PlacedItem; config: CabinetConfig }) {
+  const finishes = useStore(store, (s) => s.doc.finishes);
+  const set = (patch: Partial<CabinetConfig>) => tryChange(() => store.getState().apply((d) => updateItemConfig(d, item.id, patch)));
+  const count = (max: number) => (v: number) => (Number.isInteger(v) && v >= 0 && v <= max ? null : `Целое число от 0 до ${max}`);
+  const fronts = allowedFronts(item);
+  const finishName = (id: string) => FINISHES.find((f) => f.id === id)?.name ?? id;
+  const finishOptions = (projectId: string) => [
+    { value: PROJECT_DEFAULT, label: `Как в проекте (${finishName(projectId)})` },
+    ...FINISH_OPTIONS,
+  ];
+  return (
+    <div className="grid gap-2 border-t pt-3" data-testid="cabinet-fields">
+      {fronts.length > 1 && (
+        <SelectField<FrontLayout>
+          label="Фасад"
+          value={config.front}
+          options={fronts.map((f) => ({ value: f, label: FRONT_NAMES[f] }))}
+          onChange={(front) => set({ front })}
+          testId="prop-front"
+        />
+      )}
+      <div className="grid grid-cols-2 gap-2">
+        {config.front === "drawers" && (
+          <NumberField
+            label="Ящиков"
+            suffix=""
+            value={config.drawerCount}
+            onCommit={(v) => (v === 0 ? `От 1 до ${MAX_DRAWERS}` : count(MAX_DRAWERS)(v) ?? set({ drawerCount: v }))}
+            testId="prop-drawers"
+          />
+        )}
+        {config.front !== "drawers" && (
+          <NumberField label="Полок" suffix="" value={config.shelves} onCommit={(v) => count(MAX_SHELVES)(v) ?? set({ shelves: v })} testId="prop-shelves" />
+        )}
+      </div>
+      {config.front !== "open" && (
+        <SelectField
+          label="Фасады"
+          value={config.frontFinish ?? PROJECT_DEFAULT}
+          options={finishOptions(finishes.front)}
+          onChange={(v) => set({ frontFinish: v === PROJECT_DEFAULT ? null : v })}
+          testId="prop-front-finish"
+        />
+      )}
+      <SelectField
+        label="Корпус"
+        value={config.carcassFinish ?? PROJECT_DEFAULT}
+        options={finishOptions(finishes.carcass)}
+        onChange={(v) => set({ carcassFinish: v === PROJECT_DEFAULT ? null : v })}
+      />
+    </div>
   );
 }
 
@@ -305,6 +383,22 @@ function RoomProperties({ store, doc }: { store: EditorStore; doc: ProjectDocume
           />
         </div>
         <p className="text-xs text-muted-foreground">Выберите стену на плане, чтобы изменить её длину.</p>
+      </Section>
+      <Section title="Отделка по умолчанию">
+        <p className="text-xs text-muted-foreground">Цвет для 3D и согласования с клиентом. Шкаф может переопределить её в своих свойствах.</p>
+        <SelectField
+          label="Фасады"
+          value={doc.finishes.front}
+          options={FINISH_OPTIONS}
+          onChange={(front) => tryChange(() => apply((d) => setProjectFinishes(d, { front })))}
+          testId="project-front-finish"
+        />
+        <SelectField
+          label="Корпуса"
+          value={doc.finishes.carcass}
+          options={FINISH_OPTIONS}
+          onChange={(carcass) => tryChange(() => apply((d) => setProjectFinishes(d, { carcass })))}
+        />
       </Section>
       <Section title="Сетка и привязки">
         <NumberField
