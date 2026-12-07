@@ -45,6 +45,8 @@ export const materialInputSchema = z.object({
   sheetLength: mm(10_000).nullable().default(null),
   sheetWidth: mm(10_000).nullable().default(null),
   grain: z.boolean().default(false),
+  supplier: z.string().trim().max(120).nullable().default(null),
+  article: z.string().trim().max(60).nullable().default(null),
 });
 export const edgeBandInputSchema = z.object({
   name,

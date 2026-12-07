@@ -58,6 +58,9 @@ model Material {
   sheetWidth  Int?
   /// Has a grain direction (texture): parts are not turned on the sheet when cutting.
   grain       Boolean  @default(false)
+  /// Manufacturer or supplier (e.g. «Ультрадекор») and its article number, for orders.
+  supplier    String?
+  article     String?
   archived    Boolean  @default(false)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt

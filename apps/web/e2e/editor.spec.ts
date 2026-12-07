@@ -619,3 +619,25 @@ test("export the plan and 3D as PNG, the project as JSON, and import it back", a
 
   for (const p of [id, copy]) expect((await request.delete(`/api/projects/${p}`)).status()).toBe(204);
 });
+
+test("materials with sheet prices from a table", async ({ page, request, browserName, isMobile }) => {
+  // Writes to the company's active price list: run in one browser only.
+  test.skip(browserName !== "chromium" || isMobile, "shared price list");
+  const tag = `E2E импорт ${Date.now()}`;
+  const csv = `Тип;Название;Производитель;Артикул;Длина;Ширина;Толщина;Цена;Текстура\r\nЛДСП;${tag} Дуб;Ультрадекор;${tag}-1;2800;2070;16;19 400;да\r\nФанера;плохая;;;;;16;;\r\n`;
+  await page.goto("/production");
+  await page.getByTestId("material-import").locator("summary").click();
+  await page.getByTestId("material-import-file").setInputFiles({ name: "m.csv", mimeType: "text/csv", buffer: Buffer.from(csv) });
+  await expect(page.getByTestId("material-import-errors")).toContainText("Строка 3");
+  await page.getByTestId("material-import-submit").click();
+  await expect(page.getByTestId("material-import-result")).toContainText("Добавлено: 1, обновлено: 0. Цены за лист (1)");
+  // The same article again updates the material instead of adding a second one.
+  const again = await request.post("/api/catalog/materials-import", { data: { text: csv.replace("19 400", "20 000") } });
+  expect(await again.json()).toMatchObject({ created: 0, updated: 1, priced: 1 });
+  const { entries } = await (await request.get("/api/catalog/materials")).json();
+  const m = entries.find((e: { article: string | null }) => e.article === `${tag}-1`);
+  expect(m).toMatchObject({ kind: "chipboard", thickness: 16, sheetLength: 2800, sheetWidth: 2070, grain: true, supplier: "Ультрадекор" });
+  const lists = (await (await request.get("/api/price-lists")).json()).priceLists as { active: boolean; prices: { materials: Record<string, { perSheet: number }> } }[];
+  expect(lists.find((l) => l.active)!.prices.materials[m.id]!.perSheet).toBe(20000);
+  expect((await request.patch(`/api/catalog/materials/${m.id}`, { data: { archived: true } })).ok()).toBe(true);
+});

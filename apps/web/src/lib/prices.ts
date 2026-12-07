@@ -2,6 +2,7 @@ import { emptyPriceList, priceListSchema, type PriceList } from "@makam/pricing"
 import { z } from "zod";
 import { Prisma } from "@/generated/prisma/client";
 import { getDb } from "@/lib/db";
+import { parseMaterialTable } from "@/lib/material-import";
 import { HttpError } from "@/lib/projects";
 
 /**
@@ -70,4 +71,53 @@ export async function updatePriceList(companyId: string, id: string, input: unkn
     if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2025") throw new HttpError(404, "Прайс не найден");
     throw e;
   }
+}
+
+/**
+ * Adds materials from a table (see material-import.ts) to the company's
+ * catalogue and their sheet prices to the active price list (a list
+ * «Основной прайс» is created if the company has none). A material already in
+ * the catalogue — same article, or same name when there is no article — is
+ * updated instead of added. Other prices of the list are kept.
+ */
+export async function importMaterials(companyId: string, text: string) {
+  const { rows, errors } = parseMaterialTable(text);
+  if (rows.length === 0) throw new HttpError(422, errors[0] ?? "В таблице нет материалов");
+  return db().$transaction(async (tx) => {
+    let created = 0;
+    let updated = 0;
+    const priced: Record<string, number> = {};
+    for (const r of rows) {
+      const data = {
+        name: r.name,
+        kind: r.kind,
+        thickness: r.thickness,
+        sheetLength: r.sheetLength,
+        sheetWidth: r.sheetWidth,
+        grain: r.grain,
+        supplier: r.supplier,
+        article: r.article,
+      };
+      const existing = await tx.material.findFirst({
+        where: { companyId, archived: false, ...(r.article ? { article: r.article } : { name: r.name }) },
+        select: { id: true },
+      });
+      const id = existing ? (await tx.material.update({ where: { id: existing.id }, data })).id : (await tx.material.create({ data: { ...data, companyId } })).id;
+      if (existing) updated++;
+      else created++;
+      if (r.price !== null) priced[id] = r.price;
+    }
+    let list = await tx.priceList.findFirst({ where: { companyId, active: true } });
+    if (!list && Object.keys(priced).length > 0) {
+      list = await tx.priceList.create({ data: { companyId, name: "Основной прайс", prices: json(emptyPriceList()), active: true } });
+    }
+    if (list && Object.keys(priced).length > 0) {
+      const prices = toRecord(list).prices;
+      for (const [id, perSheet] of Object.entries(priced)) {
+        prices.materials[id] = { perSheet, perSquareMeter: prices.materials[id]?.perSquareMeter ?? null };
+      }
+      await tx.priceList.update({ where: { id: list.id }, data: { prices: json(prices) } });
+    }
+    return { created, updated, priced: Object.keys(priced).length, priceList: list?.name ?? null, errors };
+  });
 }

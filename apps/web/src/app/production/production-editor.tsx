@@ -1,10 +1,11 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, type ReactNode } from "react";
+import { Fragment, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
+import { MaterialImport } from "./material-import";
 
 /**
  * Catalogues (materials, edge bands, hardware) and production settings.
@@ -47,6 +48,8 @@ const FIELDS: Record<CatalogueName, Field[]> = {
     { key: "sheetLength", label: "Лист: длина, мм", type: "int", optional: true },
     { key: "sheetWidth", label: "Лист: ширина, мм", type: "int", optional: true },
     { key: "grain", label: "Текстура (не поворачивать)", type: "bool" },
+    { key: "supplier", label: "Производитель", type: "text", optional: true },
+    { key: "article", label: "Артикул", type: "text", optional: true },
   ],
   "edge-bands": [
     { key: "name", label: "Название", type: "text" },
@@ -96,6 +99,7 @@ function CatalogueSection({ name, entries, onChange }: { name: CatalogueName; en
     for (const f of fields) {
       const raw = (draft[f.key] ?? (f.type === "select" ? f.options![0]![0] : "")).trim();
       if (f.type === "bool") body[f.key] = raw === "true";
+      else if (f.type === "text" && f.optional && raw === "") body[f.key] = null;
       else if (f.type === "text" || f.type === "select") body[f.key] = raw;
       else if (raw === "" && f.optional) body[f.key] = null;
       else {
@@ -548,7 +552,10 @@ export function ProductionEditor({ initial, initialSettings }: { initial: Record
   return (
     <>
       {(["materials", "edge-bands", "hardware"] as const).map((name) => (
-        <CatalogueSection key={name} name={name} entries={catalogues[name]} onChange={() => void reload(name)} />
+        <Fragment key={name}>
+          <CatalogueSection name={name} entries={catalogues[name]} onChange={() => void reload(name)} />
+          {name === "materials" && <MaterialImport onDone={() => void reload("materials")} />}
+        </Fragment>
       ))}
       <SettingsSection catalogues={catalogues} initial={initialSettings} />
     </>
