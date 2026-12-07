@@ -224,3 +224,33 @@ test("the room width and depth can be changed after creation", async ({ page, re
   await expect(page.getByTestId("room-wall-1")).toHaveValue("2800");
   expect((await request.delete(`/api/projects/${id}`)).status()).toBe(204);
 });
+
+test("a new project gets the chosen room size and kitchen furniture", async ({ page, request }) => {
+  await page.goto("/projects");
+  await page.getByLabel("Название").fill("E2E угловая");
+  await page.getByLabel("Ширина комнаты").fill("3600");
+  await page.getByLabel("Глубина комнаты").fill("3000");
+  await page.getByTestId("kitchen-layout-corner").click();
+  await expect(page.getByTestId("room-preview")).toBeVisible();
+  await expect(page.getByTestId("new-project-summary")).toContainText("Нижних шкафов");
+
+  // Impossible sizes are explained before anything is sent.
+  await page.getByLabel("Ширина комнаты").fill("100");
+  await expect(page.getByTestId("new-project-error")).toContainText("Не меньше 500 мм");
+  await expect(page.getByTestId("create-project-submit")).toBeDisabled();
+  await page.getByLabel("Ширина комнаты").fill("3600");
+
+  await page.getByTestId("create-project-submit").click();
+  await expect(page).toHaveURL(/\/projects\/[^/]+$/);
+  const id = page.url().split("/").pop()!;
+  await expect(page.getByTestId("issues-none")).toBeVisible();
+  await expect(page.getByTestId("room-wall-0")).toHaveValue("3600");
+  await expect(page.getByTestId("room-wall-1")).toHaveValue("3000");
+
+  const { project } = await (await request.get(`/api/projects/${id}`)).json();
+  const kinds = project.document.items.map((i: { kind: string }) => i.kind);
+  expect(kinds).toContain("base");
+  expect(kinds).toContain("wall");
+  expect(kinds).toContain("appliance");
+  expect((await request.delete(`/api/projects/${id}`)).status()).toBe(204);
+});

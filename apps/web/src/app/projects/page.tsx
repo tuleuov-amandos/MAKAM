@@ -3,7 +3,8 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { listProjects } from "@/lib/projects";
-import { CreateProjectForm, ProjectRow } from "./project-list";
+import { CreateProjectForm } from "./create-project-form";
+import { ProjectRow } from "./project-list";
 
 export const metadata: Metadata = { title: "Проекты — MAKAM Kitchen Studio" };
 

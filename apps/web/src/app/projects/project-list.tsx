@@ -2,47 +2,11 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-
-type Template = "rectangle" | "l" | "u";
-
-const TEMPLATES: { id: Template; name: string; fields: { key: string; label: string; value: number }[] }[] = [
-  {
-    id: "rectangle",
-    name: "Прямоугольная",
-    fields: [
-      { key: "width", label: "Ширина", value: 3000 },
-      { key: "depth", label: "Глубина", value: 2500 },
-    ],
-  },
-  {
-    id: "l",
-    name: "Г-образная",
-    fields: [
-      { key: "width", label: "Ширина", value: 4000 },
-      { key: "depth", label: "Глубина", value: 3000 },
-      { key: "cutWidth", label: "Вырез по ширине", value: 1500 },
-      { key: "cutDepth", label: "Вырез по глубине", value: 1000 },
-    ],
-  },
-  {
-    id: "u",
-    name: "П-образная",
-    fields: [
-      { key: "width", label: "Ширина", value: 4000 },
-      { key: "depth", label: "Глубина", value: 3000 },
-      { key: "notchOffset", label: "Отступ ниши", value: 1200 },
-      { key: "notchWidth", label: "Ширина ниши", value: 1600 },
-      { key: "notchDepth", label: "Глубина ниши", value: 800 },
-    ],
-  },
-];
 
 interface ApiBody {
   error?: string;
-  project?: { id: string };
 }
 
 type ApiResult = { ok: true; body: ApiBody } | { ok: false; error: string };
@@ -55,93 +19,6 @@ async function request(url: string, init: RequestInit): Promise<ApiResult> {
   } catch {
     return { ok: false, error: "Нет связи с сервером" };
   }
-}
-
-export function CreateProjectForm() {
-  const router = useRouter();
-  const [name, setName] = useState("");
-  const [template, setTemplate] = useState<Template>("rectangle");
-  const [sizes, setSizes] = useState<Record<string, string>>({});
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const current = TEMPLATES.find((t) => t.id === template)!;
-
-  async function submit(e: FormEvent) {
-    e.preventDefault();
-    setError(null);
-    const values: Record<string, number> = {};
-    for (const f of current.fields) {
-      const v = Number(sizes[`${template}.${f.key}`] ?? f.value);
-      if (!Number.isInteger(v)) {
-        setError(`${f.label}: введите целое число миллиметров`);
-        return;
-      }
-      values[f.key] = v;
-    }
-    setBusy(true);
-    const r = await request("/api/projects", {
-      method: "POST",
-      body: JSON.stringify({ name: name.trim() || "Новая кухня", template: { type: template, ...values } }),
-    });
-    setBusy(false);
-    if (!r.ok) {
-      setError(r.error);
-      return;
-    }
-    router.push(`/projects/${r.body.project!.id}`);
-  }
-
-  return (
-    <form onSubmit={submit} className="mt-6 grid gap-4 rounded-lg border bg-card p-4" data-testid="create-project">
-      <h2 className="font-semibold">Новый проект</h2>
-      <div className="grid gap-1">
-        <label htmlFor="project-name" className="text-xs text-muted-foreground">
-          Название
-        </label>
-        <Input id="project-name" placeholder="Новая кухня" value={name} maxLength={120} onChange={(e) => setName(e.target.value)} />
-      </div>
-      <fieldset className="grid gap-2">
-        <legend className="mb-1 text-xs text-muted-foreground">Форма помещения (внутренние размеры, мм)</legend>
-        <div className="flex flex-wrap gap-1.5">
-          {TEMPLATES.map((t) => (
-            <Button
-              key={t.id}
-              size="sm"
-              variant={t.id === template ? "default" : "outline"}
-              onClick={() => setTemplate(t.id)}
-              aria-pressed={t.id === template}
-            >
-              {t.name}
-            </Button>
-          ))}
-        </div>
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-          {current.fields.map((f) => {
-            const key = `${template}.${f.key}`;
-            return (
-              <div key={key} className="grid gap-1">
-                <label htmlFor={key} className="text-xs text-muted-foreground">
-                  {f.label}
-                </label>
-                <Input
-                  id={key}
-                  inputMode="numeric"
-                  value={sizes[key] ?? String(f.value)}
-                  onChange={(e) => setSizes({ ...sizes, [key]: e.target.value })}
-                />
-              </div>
-            );
-          })}
-        </div>
-      </fieldset>
-      {error && <p className="text-sm text-destructive">{error}</p>}
-      <div>
-        <Button type="submit" disabled={busy} data-testid="create-project-submit">
-          Создать и открыть
-        </Button>
-      </div>
-    </form>
-  );
 }
 
 const dateFormat = new Intl.DateTimeFormat("ru-RU", { dateStyle: "medium", timeStyle: "short" });

@@ -1,14 +1,4 @@
-import {
-  createEmptyProject,
-  createRoom,
-  lShapedRoom,
-  migrateProjectDocument,
-  PROJECT_SCHEMA_VERSION,
-  ProjectMigrationError,
-  rectangleRoom,
-  uShapedRoom,
-  type ProjectDocument,
-} from "@makam/domain";
+import { migrateProjectDocument, PROJECT_SCHEMA_VERSION, ProjectMigrationError, type ProjectDocument } from "@makam/domain";
 import { z } from "zod";
 import { Prisma } from "@/generated/prisma/client";
 import { getDb } from "@/lib/db";
@@ -34,34 +24,7 @@ function db() {
   return client;
 }
 
-const mmSize = z.number().int().min(500).max(30_000);
-
-export const roomTemplateSchema = z.discriminatedUnion("type", [
-  z.object({ type: z.literal("rectangle"), width: mmSize, depth: mmSize }),
-  z.object({ type: z.literal("l"), width: mmSize, depth: mmSize, cutWidth: mmSize, cutDepth: mmSize }),
-  z.object({
-    type: z.literal("u"),
-    width: mmSize,
-    depth: mmSize,
-    notchOffset: mmSize,
-    notchWidth: mmSize,
-    notchDepth: mmSize,
-  }),
-]);
-export type RoomTemplate = z.infer<typeof roomTemplateSchema>;
-
 export const projectNameSchema = z.string().trim().min(1, "Введите название").max(120, "Слишком длинное название");
-
-export function documentFromTemplate(template: RoomTemplate): ProjectDocument {
-  const doc = createEmptyProject();
-  const vertices =
-    template.type === "rectangle"
-      ? rectangleRoom(template.width, template.depth)
-      : template.type === "l"
-        ? lShapedRoom(template.width, template.depth, template.cutWidth, template.cutDepth)
-        : uShapedRoom(template.width, template.depth, template.notchOffset, template.notchWidth, template.notchDepth);
-  return { ...doc, room: createRoom(vertices) };
-}
 
 /** Parses a document from the client or the database; throws HttpError(422) if invalid. */
 export function parseDocument(input: unknown): ProjectDocument {
