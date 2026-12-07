@@ -56,7 +56,8 @@ export const DEFAULT_WALL_THICKNESS = 100;
 export const DEFAULT_ROOM_HEIGHT = 2700;
 
 function assertPositiveInt(name: string, v: number): void {
-  if (!Number.isInteger(v) || v <= 0) throw new RangeError(`${name} must be a positive integer (mm), got ${v}`);
+  if (!Number.isInteger(v) || v <= 0)
+    throw new RangeError(`${name} must be a positive integer (mm), got ${v}`);
 }
 
 /** Rectangular room, inner size width × depth. */
@@ -75,13 +76,20 @@ export function rectangleRoom(width: number, depth: number): Point[] {
  * L-shaped room: a width × depth rectangle with a cutWidth × cutDepth
  * rectangle removed from its bottom-right corner.
  */
-export function lShapedRoom(width: number, depth: number, cutWidth: number, cutDepth: number): Point[] {
+export function lShapedRoom(
+  width: number,
+  depth: number,
+  cutWidth: number,
+  cutDepth: number,
+): Point[] {
   assertPositiveInt("width", width);
   assertPositiveInt("depth", depth);
   assertPositiveInt("cutWidth", cutWidth);
   assertPositiveInt("cutDepth", cutDepth);
   if (cutWidth >= width || cutDepth >= depth) {
-    throw new RangeError("L-shape cut must be smaller than the room in both directions");
+    throw new RangeError(
+      "L-shape cut must be smaller than the room in both directions",
+    );
   }
   return [
     { x: 0, y: 0 },
@@ -110,8 +118,10 @@ export function uShapedRoom(
   assertPositiveInt("notchOffset", notchOffset);
   assertPositiveInt("notchWidth", notchWidth);
   assertPositiveInt("notchDepth", notchDepth);
-  if (notchOffset + notchWidth >= width) throw new RangeError("U-shape notch must leave a wall on both sides");
-  if (notchDepth >= depth) throw new RangeError("U-shape notch must be shallower than the room");
+  if (notchOffset + notchWidth >= width)
+    throw new RangeError("U-shape notch must leave a wall on both sides");
+  if (notchDepth >= depth)
+    throw new RangeError("U-shape notch must be shallower than the room");
   const x1 = notchOffset;
   const x2 = notchOffset + notchWidth;
   return [
@@ -126,7 +136,10 @@ export function uShapedRoom(
   ];
 }
 
-export function createRoom(vertices: Point[], options: Partial<Omit<Room, "vertices">> = {}): Room {
+export function createRoom(
+  vertices: Point[],
+  options: Partial<Omit<Room, "vertices">> = {},
+): Room {
   const room: Room = {
     vertices,
     wallThickness: options.wallThickness ?? DEFAULT_WALL_THICKNESS,
@@ -150,7 +163,14 @@ export function wallsOf(room: Pick<Room, "vertices">): Wall[] {
     const left = { x: -direction.y, y: direction.x };
     const right = { x: direction.y, y: -direction.x };
     const inwardNormal = interiorOnLeft ? left : right;
-    return { index, start, end, length: distance(start, end), direction, inwardNormal };
+    return {
+      index,
+      start,
+      end,
+      length: distance(start, end),
+      direction,
+      inwardNormal,
+    };
   });
 }
 
@@ -159,7 +179,9 @@ export function wallsOf(room: Pick<Room, "vertices">): Wall[] {
  * thickness with a mitred corner, so wall i is the quad
  * [inner[i], inner[i+1], outer[i+1], outer[i]].
  */
-export function outerOutline(room: Pick<Room, "vertices" | "wallThickness">): Point[] {
+export function outerOutline(
+  room: Pick<Room, "vertices" | "wallThickness">,
+): Point[] {
   const walls = wallsOf(room);
   const n = walls.length;
   return room.vertices.map((v, i) => {
@@ -174,9 +196,14 @@ export function outerOutline(room: Pick<Room, "vertices" | "wallThickness">): Po
 /** Human-readable problems with a room; empty when the room is valid. */
 export function validateRoom(room: Room): string[] {
   const problems: string[] = [];
-  if (!isSimplePolygon(room.vertices)) problems.push("Контур помещения должен быть замкнутым и без самопересечений");
-  if (!Number.isInteger(room.wallThickness) || room.wallThickness <= 0) problems.push("Толщина стены должна быть больше 0 мм");
-  if (!Number.isInteger(room.height) || room.height <= 0) problems.push("Высота помещения должна быть больше 0 мм");
+  if (!isSimplePolygon(room.vertices))
+    problems.push(
+      "Контур помещения должен быть замкнутым и без самопересечений",
+    );
+  if (!Number.isInteger(room.wallThickness) || room.wallThickness <= 0)
+    problems.push("Толщина стены должна быть больше 0 мм");
+  if (!Number.isInteger(room.height) || room.height <= 0)
+    problems.push("Высота помещения должна быть больше 0 мм");
   if (problems.length > 0) return problems;
   const walls = wallsOf(room);
   for (const o of room.openings) {
@@ -185,9 +212,12 @@ export function validateRoom(room: Room): string[] {
       problems.push(`Проём ${o.id}: стена ${o.wallIndex + 1} не существует`);
       continue;
     }
-    if (o.width <= 0 || o.height <= 0) problems.push(`Проём ${o.id}: размеры должны быть больше 0`);
+    if (o.width <= 0 || o.height <= 0)
+      problems.push(`Проём ${o.id}: размеры должны быть больше 0`);
     if (o.offset < 0 || o.offset + o.width > wall.length + EPSILON_MM) {
-      problems.push(`Проём ${o.id} выходит за пределы стены ${o.wallIndex + 1}`);
+      problems.push(
+        `Проём ${o.id} выходит за пределы стены ${o.wallIndex + 1}`,
+      );
     }
     if (o.elevation < 0 || o.elevation + o.height > room.height + EPSILON_MM) {
       problems.push(`Проём ${o.id} выходит за пределы высоты помещения`);
@@ -201,16 +231,25 @@ export function validateRoom(room: Room): string[] {
  * length shrinks below what they need are clamped. Returns null if the move
  * would make the outline invalid (self-intersection or zero-length wall).
  */
-export function moveRoomVertex(room: Room, index: number, to: Point): Room | null {
+export function moveRoomVertex(
+  room: Room,
+  index: number,
+  to: Point,
+): Room | null {
   if (index < 0 || index >= room.vertices.length) return null;
-  const vertices = room.vertices.map((p, i) => (i === index ? { x: Math.round(to.x), y: Math.round(to.y) } : p));
+  const vertices = room.vertices.map((p, i) =>
+    i === index ? { x: Math.round(to.x), y: Math.round(to.y) } : p,
+  );
   if (!isSimplePolygon(vertices)) return null;
   const next = { ...room, vertices };
   const walls = wallsOf(next);
   const openings = room.openings.map((o) => {
     const wall = walls[o.wallIndex]!;
     const width = Math.min(o.width, Math.floor(wall.length));
-    const offset = Math.min(Math.max(0, o.offset), Math.floor(wall.length - width));
+    const offset = Math.min(
+      Math.max(0, o.offset),
+      Math.floor(wall.length - width),
+    );
     return { ...o, width, offset };
   });
   return { ...next, openings };
@@ -222,7 +261,11 @@ export function moveRoomVertex(room: Room, index: number, to: Point): Room | nul
  * wall keeps its direction (in an orthogonal room the opposite wall changes
  * length accordingly, as on a real plan). Returns null if the result is invalid.
  */
-export function setWallLength(room: Room, index: number, newLength: number): Room | null {
+export function setWallLength(
+  room: Room,
+  index: number,
+  newLength: number,
+): Room | null {
   if (!Number.isInteger(newLength) || newLength <= 0) return null;
   const walls = wallsOf(room);
   const wall = walls[index];
@@ -232,7 +275,9 @@ export function setWallLength(room: Room, index: number, newLength: number): Roo
   const shift = { x: wall.direction.x * delta, y: wall.direction.y * delta };
   const moved = new Set([(index + 1) % n, (index + 2) % n]);
   const vertices = room.vertices.map((p, i) =>
-    moved.has(i) ? { x: Math.round(p.x + shift.x), y: Math.round(p.y + shift.y) } : p,
+    moved.has(i)
+      ? { x: Math.round(p.x + shift.x), y: Math.round(p.y + shift.y) }
+      : p,
   );
   if (!isSimplePolygon(vertices)) return null;
   const next = { ...room, vertices };

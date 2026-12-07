@@ -1,5 +1,19 @@
-import { add, EPSILON_MM, localToWorld, pointInPolygon, rayToPolygon, rotate, scale, type Point } from "./geometry";
-import { footprint, itemCorners, verticalRange, type PlacedItem } from "./project";
+import {
+  add,
+  EPSILON_MM,
+  localToWorld,
+  pointInPolygon,
+  rayToPolygon,
+  rotate,
+  scale,
+  type Point,
+} from "./geometry";
+import {
+  footprint,
+  itemCorners,
+  verticalRange,
+  type PlacedItem,
+} from "./project";
 import type { Room } from "./room";
 
 export type ItemSide = "left" | "right" | "front" | "back";
@@ -14,12 +28,29 @@ export interface Clearance {
   target: "wall" | "item";
 }
 
-const SIDES: { side: ItemSide; local: (i: PlacedItem) => Point; dir: Point }[] = [
-  { side: "left", local: (i) => ({ x: -i.width / 2, y: 0 }), dir: { x: -1, y: 0 } },
-  { side: "right", local: (i) => ({ x: i.width / 2, y: 0 }), dir: { x: 1, y: 0 } },
-  { side: "front", local: (i) => ({ x: 0, y: i.depth / 2 }), dir: { x: 0, y: 1 } },
-  { side: "back", local: (i) => ({ x: 0, y: -i.depth / 2 }), dir: { x: 0, y: -1 } },
-];
+const SIDES: { side: ItemSide; local: (i: PlacedItem) => Point; dir: Point }[] =
+  [
+    {
+      side: "left",
+      local: (i) => ({ x: -i.width / 2, y: 0 }),
+      dir: { x: -1, y: 0 },
+    },
+    {
+      side: "right",
+      local: (i) => ({ x: i.width / 2, y: 0 }),
+      dir: { x: 1, y: 0 },
+    },
+    {
+      side: "front",
+      local: (i) => ({ x: 0, y: i.depth / 2 }),
+      dir: { x: 0, y: 1 },
+    },
+    {
+      side: "back",
+      local: (i) => ({ x: 0, y: -i.depth / 2 }),
+      dir: { x: 0, y: -1 },
+    },
+  ];
 
 /**
  * Free distance from the middle of each side of `item`, perpendicular to that
@@ -28,7 +59,11 @@ const SIDES: { side: ItemSide; local: (i: PlacedItem) => Point; dir: Point }[] =
  * plan). Sides that touch something (distance < 1 mm) or point out of the
  * room are left out.
  */
-export function itemClearances(item: PlacedItem, room: Pick<Room, "vertices">, others: readonly PlacedItem[]): Clearance[] {
+export function itemClearances(
+  item: PlacedItem,
+  room: Pick<Room, "vertices">,
+  others: readonly PlacedItem[],
+): Clearance[] {
   const rect = footprint(item);
   const [bottom, top] = verticalRange(item);
   const obstacles = others.filter((o) => {
@@ -43,7 +78,11 @@ export function itemClearances(item: PlacedItem, room: Pick<Room, "vertices">, o
     if (!pointInPolygon(from, room.vertices)) continue;
     let distance = rayToPolygon(from, dir, room.vertices);
     let target: Clearance["target"] = "wall";
-    if (distance === null || !pointInPolygon(add(from, scale(dir, distance / 2)), room.vertices)) continue;
+    if (
+      distance === null ||
+      !pointInPolygon(add(from, scale(dir, distance / 2)), room.vertices)
+    )
+      continue;
     for (const o of obstacles) {
       const corners = itemCorners(o);
       // Touching (or overlapping) this neighbour on this side: no free space.
@@ -58,7 +97,13 @@ export function itemClearances(item: PlacedItem, room: Pick<Room, "vertices">, o
       }
     }
     if (distance < 1) continue;
-    result.push({ side: s.side, from, to: add(from, scale(dir, distance)), distance, target });
+    result.push({
+      side: s.side,
+      from,
+      to: add(from, scale(dir, distance)),
+      distance,
+      target,
+    });
   }
   return result;
 }

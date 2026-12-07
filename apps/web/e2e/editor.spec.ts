@@ -544,6 +544,10 @@ test("production settings, then the parts list of a project with a correction", 
   await page.getByTestId("rail-materials").click();
   await expect(page.getByTestId("materials-sheets")).toContainText(`${tag} ЛДСП`);
   await expect(page.getByTestId("materials-price")).toContainText(`${tag} МДФ`);
+  // This project's own choice: fronts of ЛДСП instead of the price list's МДФ.
+  await page.getByTestId("estimate-front").selectOption({ label: `${tag} ЛДСП` });
+  await expect(page.getByTestId("materials-sheets")).not.toContainText(`${tag} МДФ`);
+  await page.getByTestId("estimate-front").selectOption({ value: "" });
   await page.getByTestId("rail-price").click();
   await page.getByTestId("quote-material-painted").click();
   type Item = { kind: string; width: number; height: number };

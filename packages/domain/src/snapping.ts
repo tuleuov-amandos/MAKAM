@@ -18,7 +18,11 @@ import { wallsOf, type Room, type Wall } from "./room";
 export type SnapGuide =
   | { type: "grid" }
   | { type: "wall"; wallIndex: number }
-  | { type: "object"; itemId: string; edge: "left" | "right" | "back" | "front" };
+  | {
+      type: "object";
+      itemId: string;
+      edge: "left" | "right" | "back" | "front";
+    };
 
 export interface SnapResult {
   x: number;
@@ -59,7 +63,11 @@ export function rotationFacingAwayFrom(wall: Wall): number {
  * back edge and returns the pose that places the item flush against it, kept
  * within the wall's length. Returns null if no wall is close enough.
  */
-export function snapToWall(pose: Pose, room: Room, threshold: number): (SnapResult & { wall: Wall }) | null {
+export function snapToWall(
+  pose: Pose,
+  room: Room,
+  threshold: number,
+): (SnapResult & { wall: Wall }) | null {
   let best: (SnapResult & { wall: Wall; score: number }) | null = null;
   const center = { x: pose.x, y: pose.y };
   for (const wall of wallsOf(room)) {
@@ -67,17 +75,32 @@ export function snapToWall(pose: Pose, room: Room, threshold: number): (SnapResu
     const rel = sub(center, wall.start);
     const along = dot(rel, wall.direction);
     // The item must be alongside this wall, not beyond its ends.
-    if (along < -pose.width / 2 || along > wall.length + pose.width / 2) continue;
+    if (along < -pose.width / 2 || along > wall.length + pose.width / 2)
+      continue;
     const perp = dot(rel, wall.inwardNormal);
     const backGap = perp - pose.depth / 2;
     if (Math.abs(backGap) > threshold) continue;
     const rotation = rotationFacingAwayFrom(wall);
     // Keep the whole width on the wall.
-    const clampedAlong = Math.min(Math.max(along, pose.width / 2), wall.length - pose.width / 2);
-    const placed = add(add(wall.start, scale(wall.direction, clampedAlong)), scale(wall.inwardNormal, pose.depth / 2));
-    const score = Math.abs(backGap) + angleDifference(pose.rotation, rotation) / 10;
+    const clampedAlong = Math.min(
+      Math.max(along, pose.width / 2),
+      wall.length - pose.width / 2,
+    );
+    const placed = add(
+      add(wall.start, scale(wall.direction, clampedAlong)),
+      scale(wall.inwardNormal, pose.depth / 2),
+    );
+    const score =
+      Math.abs(backGap) + angleDifference(pose.rotation, rotation) / 10;
     if (!best || score < best.score) {
-      best = { x: placed.x, y: placed.y, rotation, guides: [{ type: "wall", wallIndex: wall.index }], wall, score };
+      best = {
+        x: placed.x,
+        y: placed.y,
+        rotation,
+        guides: [{ type: "wall", wallIndex: wall.index }],
+        wall,
+        score,
+      };
     }
   }
   if (!best) return null;
@@ -105,7 +128,8 @@ export function snapToObjects(
     if (ob >= top || ot <= bottom) continue;
     const c = worldToLocal(me, { x: other.x, y: other.y });
     // Side abutment: other's right edge to my left edge, or other's left edge to my right edge.
-    const rowOverlap = Math.abs(c.y) < (pose.depth + other.depth) / 2 - EPSILON_MM;
+    const rowOverlap =
+      Math.abs(c.y) < (pose.depth + other.depth) / 2 - EPSILON_MM;
     if (rowOverlap) {
       const toLeft = c.x + other.width / 2 - -pose.width / 2; // >0: other's right edge is right of my left edge
       const toRight = c.x - other.width / 2 - pose.width / 2;
@@ -113,23 +137,35 @@ export function snapToObjects(
         [toLeft, "left"],
         [toRight, "right"],
       ] as const) {
-        if (Math.abs(delta) <= threshold && (!bestX || Math.abs(delta) < Math.abs(bestX.delta))) {
+        if (
+          Math.abs(delta) <= threshold &&
+          (!bestX || Math.abs(delta) < Math.abs(bestX.delta))
+        ) {
           bestX = { delta, guide: { type: "object", itemId: other.id, edge } };
         }
       }
     }
     // Back alignment for items side by side.
-    const sideBySide = Math.abs(c.x) <= (pose.width + other.width) / 2 + threshold;
+    const sideBySide =
+      Math.abs(c.x) <= (pose.width + other.width) / 2 + threshold;
     if (sideBySide) {
-      const delta = c.y - other.depth / 2 - (-pose.depth / 2);
-      if (Math.abs(delta) <= threshold && (!bestY || Math.abs(delta) < Math.abs(bestY.delta))) {
-        bestY = { delta, guide: { type: "object", itemId: other.id, edge: "back" } };
+      const delta = c.y - other.depth / 2 - -pose.depth / 2;
+      if (
+        Math.abs(delta) <= threshold &&
+        (!bestY || Math.abs(delta) < Math.abs(bestY.delta))
+      ) {
+        bestY = {
+          delta,
+          guide: { type: "object", itemId: other.id, edge: "back" },
+        };
       }
     }
   }
   const localShift = { x: bestX?.delta ?? 0, y: bestY?.delta ?? 0 };
   const world = sub(localToWorld(me, localShift), me.center);
-  const guides = [bestX?.guide, bestY?.guide].filter((g): g is SnapGuide => Boolean(g));
+  const guides = [bestX?.guide, bestY?.guide].filter((g): g is SnapGuide =>
+    Boolean(g),
+  );
   return { dx: world.x, dy: world.y, guides };
 }
 
@@ -166,8 +202,17 @@ export function snapItem(
     }
   }
   if (options.snapToGrid && !wallSnapped && !objectSnapped) {
-    pose = { ...pose, x: snapValue(pose.x, options.gridSize), y: snapValue(pose.y, options.gridSize) };
+    pose = {
+      ...pose,
+      x: snapValue(pose.x, options.gridSize),
+      y: snapValue(pose.y, options.gridSize),
+    };
     guides.push({ type: "grid" });
   }
-  return { x: pose.x, y: pose.y, rotation: normalizeAngle(pose.rotation), guides };
+  return {
+    x: pose.x,
+    y: pose.y,
+    rotation: normalizeAngle(pose.rotation),
+    guides,
+  };
 }

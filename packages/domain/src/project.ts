@@ -8,10 +8,16 @@ import { createRoom, rectangleRoom, type Room } from "./room";
  * millimetres. Bump PROJECT_SCHEMA_VERSION and add a migration in
  * migrations.ts whenever this format changes.
  */
-export const PROJECT_SCHEMA_VERSION = 5;
+export const PROJECT_SCHEMA_VERSION = 6;
 
 /** Placement layer of an item: decides height defaults and which items can collide. */
-export const ITEM_KINDS = ["base", "wall", "tall", "appliance", "panel"] as const;
+export const ITEM_KINDS = [
+  "base",
+  "wall",
+  "tall",
+  "appliance",
+  "panel",
+] as const;
 export type ItemKind = (typeof ITEM_KINDS)[number];
 
 /**
@@ -23,7 +29,14 @@ export type ItemKind = (typeof ITEM_KINDS)[number];
  * - lift-up: one front opening upwards;
  * - open: no front (open shelving).
  */
-export const FRONT_LAYOUTS = ["door-left", "door-right", "double-door", "drawers", "lift-up", "open"] as const;
+export const FRONT_LAYOUTS = [
+  "door-left",
+  "door-right",
+  "double-door",
+  "drawers",
+  "lift-up",
+  "open",
+] as const;
 export type FrontLayout = (typeof FRONT_LAYOUTS)[number];
 
 export const MAX_DRAWERS = 6;
@@ -138,6 +151,8 @@ export interface ProjectDocument {
  * tariffs live in the price list; here only what this project uses.
  */
 export interface QuoteChoices {
+  /** Sheet materials and waste share of this project for the estimate by area; null fields — from the price list. */
+  estimate: ProjectEstimate;
   /** Tariff material id (e.g. «МДФ в краске»), or null until chosen. */
   materialId: string | null;
   /** Milling id, or null for standard (included). */
@@ -277,10 +292,40 @@ export const calculationAdjustmentsSchema = z.object({
       }),
     )
     .max(500),
-  extraHardware: z.array(z.object({ id: z.string().min(1), hardwareId: catalogueId, quantity: quantity.min(1) })).max(500),
+  extraHardware: z
+    .array(
+      z.object({
+        id: z.string().min(1),
+        hardwareId: catalogueId,
+        quantity: quantity.min(1),
+      }),
+    )
+    .max(500),
 });
 
+const materialRef = z.string().min(1).max(60).nullable();
+
+/**
+ * Sheet materials of this project for the estimate by area (catalogue ids) and
+ * its waste share, %. null — take the company's choice from the active price list.
+ */
+export const projectEstimateSchema = z.object({
+  carcass: materialRef,
+  front: materialRef,
+  back: materialRef,
+  worktop: materialRef,
+  plinth: materialRef,
+  wastePercent: z
+    .number()
+    .int("Целое число процентов")
+    .min(0, "От 0 до 100")
+    .max(100, "От 0 до 100")
+    .nullable(),
+});
+export type ProjectEstimate = z.infer<typeof projectEstimateSchema>;
+
 export const quoteChoicesSchema = z.object({
+  estimate: projectEstimateSchema,
   materialId: z.string().min(1).max(60).nullable(),
   millingId: z.string().min(1).max(60).nullable(),
   visibleSides: z.number().int().min(0).max(4),
@@ -293,7 +338,10 @@ export const quoteChoicesSchema = z.object({
       .number()
       .min(0)
       .max(10_000)
-      .refine((v) => Math.round(v * 100) === v * 100, "Не больше двух знаков после запятой"),
+      .refine(
+        (v) => Math.round(v * 100) === v * 100,
+        "Не больше двух знаков после запятой",
+      ),
   ),
 });
 
@@ -325,7 +373,10 @@ export const DEFAULT_VIEW: ViewSettings = {
 };
 
 /** Default finishes of a new project; ids from the finish catalogue (cabinet-library). */
-export const DEFAULT_FINISHES: ProjectFinishes = { front: "white", carcass: "white" };
+export const DEFAULT_FINISHES: ProjectFinishes = {
+  front: "white",
+  carcass: "white",
+};
 
 /**
  * Starting kitchen settings: common planning sizes (a 38 mm worktop reaching
@@ -363,7 +414,28 @@ export function createEmptyProject(): ProjectDocument {
 
 /** Nothing chosen; one visible side (included in Makam's tariff). */
 export function emptyQuote(): QuoteChoices {
-  return { materialId: null, millingId: null, visibleSides: 1, length: null, backlight: 0, powerBlocks: 0, extras: {} };
+  return {
+    estimate: emptyProjectEstimate(),
+    materialId: null,
+    millingId: null,
+    visibleSides: 1,
+    length: null,
+    backlight: 0,
+    powerBlocks: 0,
+    extras: {},
+  };
+}
+
+/** Everything from the price list. */
+export function emptyProjectEstimate(): ProjectEstimate {
+  return {
+    carcass: null,
+    front: null,
+    back: null,
+    worktop: null,
+    plinth: null,
+    wastePercent: null,
+  };
 }
 
 /** No manual corrections. */
@@ -371,8 +443,15 @@ export function emptyAdjustments(): CalculationAdjustments {
   return { overrides: {}, extraParts: [], extraHardware: [] };
 }
 
-export function footprint(item: Pick<PlacedItem, "x" | "y" | "width" | "depth" | "rotation">): OrientedRect {
-  return { center: { x: item.x, y: item.y }, width: item.width, depth: item.depth, rotation: item.rotation };
+export function footprint(
+  item: Pick<PlacedItem, "x" | "y" | "width" | "depth" | "rotation">,
+): OrientedRect {
+  return {
+    center: { x: item.x, y: item.y },
+    width: item.width,
+    depth: item.depth,
+    rotation: item.rotation,
+  };
 }
 
 export function itemCorners(item: PlacedItem) {
@@ -380,6 +459,8 @@ export function itemCorners(item: PlacedItem) {
 }
 
 /** Vertical extent [bottom, top] of an item above the floor. */
-export function verticalRange(item: Pick<PlacedItem, "elevation" | "height">): [number, number] {
+export function verticalRange(
+  item: Pick<PlacedItem, "elevation" | "height">,
+): [number, number] {
   return [item.elevation, item.elevation + item.height];
 }

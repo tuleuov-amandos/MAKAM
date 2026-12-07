@@ -13,13 +13,35 @@ import {
   updateItemConfig,
   updateOpening,
 } from "./operations";
-import { createEmptyProject, type PlacedItem, type ProjectDocument } from "./project";
+import {
+  createEmptyProject,
+  type PlacedItem,
+  type ProjectDocument,
+} from "./project";
 
 function box(id: string, x: number, y = 280): PlacedItem {
-  return { id, catalogId: null, name: id, kind: "base", x, y, rotation: 0, width: 600, depth: 560, height: 720, elevation: 100, config: null };
+  return {
+    id,
+    catalogId: null,
+    name: id,
+    kind: "base",
+    x,
+    y,
+    rotation: 0,
+    width: 600,
+    depth: 560,
+    height: 720,
+    elevation: 100,
+    config: null,
+  };
 }
 
-const base = (): ProjectDocument => addItems(createEmptyProject(), [box("a", 300), box("b", 900), box("c", 1500)]);
+const base = (): ProjectDocument =>
+  addItems(createEmptyProject(), [
+    box("a", 300),
+    box("b", 900),
+    box("c", 1500),
+  ]);
 const ids = (d: ProjectDocument) => d.items.map((i) => i.id);
 
 describe("item operations", () => {
@@ -88,11 +110,23 @@ describe("reorderItems", () => {
     expect(ids(reorderItems(base(), ["c"], "back"))).toEqual(["c", "a", "b"]);
   });
   it("moves one step forward and backward", () => {
-    expect(ids(reorderItems(base(), ["a"], "forward"))).toEqual(["b", "a", "c"]);
-    expect(ids(reorderItems(base(), ["c"], "backward"))).toEqual(["a", "c", "b"]);
+    expect(ids(reorderItems(base(), ["a"], "forward"))).toEqual([
+      "b",
+      "a",
+      "c",
+    ]);
+    expect(ids(reorderItems(base(), ["c"], "backward"))).toEqual([
+      "a",
+      "c",
+      "b",
+    ]);
   });
   it("keeps the relative order of a moved group", () => {
-    expect(ids(reorderItems(base(), ["a", "b"], "front"))).toEqual(["c", "a", "b"]);
+    expect(ids(reorderItems(base(), ["a", "b"], "front"))).toEqual([
+      "c",
+      "a",
+      "b",
+    ]);
   });
 });
 
@@ -107,9 +141,13 @@ describe("openings", () => {
       height: 1400,
     });
     expect(doc.room.openings).toHaveLength(1);
-    expect(updateOpening(doc, id, { width: 1000 }).room.openings[0]!.width).toBe(1000);
+    expect(
+      updateOpening(doc, id, { width: 1000 }).room.openings[0]!.width,
+    ).toBe(1000);
     // 3000 mm wall: offset 900 + width 2500 does not fit.
-    expect(() => updateOpening(doc, id, { width: 2500 })).toThrow(/выходит за пределы стены/);
+    expect(() => updateOpening(doc, id, { width: 2500 })).toThrow(
+      /выходит за пределы стены/,
+    );
   });
 });
 
@@ -117,59 +155,112 @@ describe("updateItemConfig", () => {
   const cabinet = (): PlacedItem => ({
     ...box("a", 300),
     catalogId: "base-door",
-    config: { front: "door-left", drawerCount: 1, shelves: 1, frontFinish: null, carcassFinish: null, blind: null },
+    config: {
+      front: "door-left",
+      drawerCount: 1,
+      shelves: 1,
+      frontFinish: null,
+      carcassFinish: null,
+      blind: null,
+    },
   });
   const docWith = (item: PlacedItem) => addItems(createEmptyProject(), [item]);
 
   it("changes cabinet parameters without touching other fields", () => {
-    const doc = updateItemConfig(docWith(cabinet()), "a", { front: "drawers", drawerCount: 3 });
-    expect(doc.items[0]!.config).toEqual({ front: "drawers", drawerCount: 3, shelves: 1, frontFinish: null, carcassFinish: null, blind: null });
+    const doc = updateItemConfig(docWith(cabinet()), "a", {
+      front: "drawers",
+      drawerCount: 3,
+    });
+    expect(doc.items[0]!.config).toEqual({
+      front: "drawers",
+      drawerCount: 3,
+      shelves: 1,
+      frontFinish: null,
+      carcassFinish: null,
+      blind: null,
+    });
     expect(doc.items[0]!.width).toBe(600);
   });
   it("rejects values outside the allowed range", () => {
-    expect(() => updateItemConfig(docWith(cabinet()), "a", { drawerCount: 0 })).toThrow(RangeError);
-    expect(() => updateItemConfig(docWith(cabinet()), "a", { shelves: 11 })).toThrow(RangeError);
+    expect(() =>
+      updateItemConfig(docWith(cabinet()), "a", { drawerCount: 0 }),
+    ).toThrow(RangeError);
+    expect(() =>
+      updateItemConfig(docWith(cabinet()), "a", { shelves: 11 }),
+    ).toThrow(RangeError);
   });
   it("makes a cabinet blind-corner, but the blind part must be narrower than the cabinet", () => {
-    const doc = updateItemConfig(docWith(cabinet()), "a", { blind: { side: "left", width: 400 } });
+    const doc = updateItemConfig(docWith(cabinet()), "a", {
+      blind: { side: "left", width: 400 },
+    });
     expect(doc.items[0]!.config!.blind).toEqual({ side: "left", width: 400 });
-    expect(() => updateItemConfig(docWith(cabinet()), "a", { blind: { side: "left", width: 600 } })).toThrow(/уже шкафа/);
+    expect(() =>
+      updateItemConfig(docWith(cabinet()), "a", {
+        blind: { side: "left", width: 600 },
+      }),
+    ).toThrow(/уже шкафа/);
   });
   it("refuses plain boxes, which have no cabinet parameters", () => {
-    expect(() => updateItemConfig(docWith(box("a", 300)), "a", { shelves: 2 })).toThrow(RangeError);
+    expect(() =>
+      updateItemConfig(docWith(box("a", 300)), "a", { shelves: 2 }),
+    ).toThrow(RangeError);
   });
 });
 
 describe("setProjectFinishes", () => {
   it("changes one default finish", () => {
-    expect(setProjectFinishes(createEmptyProject(), { front: "oak" }).finishes).toEqual({ front: "oak", carcass: "white" });
+    expect(
+      setProjectFinishes(createEmptyProject(), { front: "oak" }).finishes,
+    ).toEqual({ front: "oak", carcass: "white" });
   });
   it("rejects an empty id", () => {
-    expect(() => setProjectFinishes(createEmptyProject(), { front: "" })).toThrow(RangeError);
+    expect(() =>
+      setProjectFinishes(createEmptyProject(), { front: "" }),
+    ).toThrow(RangeError);
   });
 });
 
 describe("setKitchenSettings", () => {
   it("patches one part and keeps the others", () => {
-    const doc = setKitchenSettings(createEmptyProject(), { countertop: { thickness: 26 } });
-    expect(doc.kitchen.countertop).toMatchObject({ thickness: 26, overhang: 40, enabled: true });
+    const doc = setKitchenSettings(createEmptyProject(), {
+      countertop: { thickness: 26 },
+    });
+    expect(doc.kitchen.countertop).toMatchObject({
+      thickness: 26,
+      overhang: 40,
+      enabled: true,
+    });
     expect(doc.kitchen.plinth).toEqual(createEmptyProject().kitchen.plinth);
   });
   it("rejects values out of range", () => {
-    expect(() => setKitchenSettings(createEmptyProject(), { countertop: { thickness: 5 } })).toThrow(RangeError);
-    expect(() => setKitchenSettings(createEmptyProject(), { plinth: { setback: -1 } })).toThrow(RangeError);
-    expect(() => setKitchenSettings(createEmptyProject(), { cornice: { height: 10.5 } })).toThrow(RangeError);
+    expect(() =>
+      setKitchenSettings(createEmptyProject(), {
+        countertop: { thickness: 5 },
+      }),
+    ).toThrow(RangeError);
+    expect(() =>
+      setKitchenSettings(createEmptyProject(), { plinth: { setback: -1 } }),
+    ).toThrow(RangeError);
+    expect(() =>
+      setKitchenSettings(createEmptyProject(), { cornice: { height: 10.5 } }),
+    ).toThrow(RangeError);
   });
 });
 
 describe("quote choices", () => {
   it("setQuote validates and drops zero extras; lowerRunLength sums lower cabinets", async () => {
-    const { setQuote, lowerRunLength, createEmptyProject } = await import("./index");
+    const { setQuote, lowerRunLength, createEmptyProject } =
+      await import("./index");
     let doc = createEmptyProject();
-    doc = setQuote(doc, { materialId: "painted", extras: { stone1: 3.5, aventos: 0 } });
+    doc = setQuote(doc, {
+      materialId: "painted",
+      extras: { stone1: 3.5, aventos: 0 },
+    });
     expect(doc.quote.extras).toEqual({ stone1: 3.5 });
     expect(() => setQuote(doc, { visibleSides: 9 })).toThrow(RangeError);
-    expect(() => setQuote(doc, { extras: { x: 1.234 } })).toThrow("Не больше двух знаков после запятой");
+    expect(() => setQuote(doc, { extras: { x: 1.234 } })).toThrow(
+      "Не больше двух знаков после запятой",
+    );
     expect(lowerRunLength(doc)).toBe(0);
     const d = base();
     d.items[1] = { ...d.items[1]!, kind: "wall" };

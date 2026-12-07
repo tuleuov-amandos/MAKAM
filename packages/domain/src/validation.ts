@@ -1,5 +1,17 @@
-import { EPSILON_MM, add, overlapDepth, pointInPolygon, scale } from "./geometry";
-import { footprint, itemCorners, verticalRange, type PlacedItem, type ProjectDocument } from "./project";
+import {
+  EPSILON_MM,
+  add,
+  overlapDepth,
+  pointInPolygon,
+  scale,
+} from "./geometry";
+import {
+  footprint,
+  itemCorners,
+  verticalRange,
+  type PlacedItem,
+  type ProjectDocument,
+} from "./project";
 import { validateRoom, wallsOf, type Opening } from "./room";
 
 export type IssueSeverity = "error" | "warning";
@@ -20,17 +32,23 @@ export function itemsCollide(a: PlacedItem, b: PlacedItem): boolean {
 }
 
 /** All colliding pairs of items. O(n²): fine for kitchen-sized projects (< 500 items). */
-export function findCollisions(items: readonly PlacedItem[]): [string, string][] {
+export function findCollisions(
+  items: readonly PlacedItem[],
+): [string, string][] {
   const pairs: [string, string][] = [];
   for (let i = 0; i < items.length; i++) {
     for (let j = i + 1; j < items.length; j++) {
-      if (itemsCollide(items[i]!, items[j]!)) pairs.push([items[i]!.id, items[j]!.id]);
+      if (itemsCollide(items[i]!, items[j]!))
+        pairs.push([items[i]!.id, items[j]!.id]);
     }
   }
   return pairs;
 }
 
-export function isInsideRoom(item: PlacedItem, vertices: ProjectDocument["room"]["vertices"]): boolean {
+export function isInsideRoom(
+  item: PlacedItem,
+  vertices: ProjectDocument["room"]["vertices"],
+): boolean {
   return itemCorners(item).every((c) => pointInPolygon(c, vertices));
 }
 
@@ -38,7 +56,11 @@ export function isInsideRoom(item: PlacedItem, vertices: ProjectDocument["room"]
  * Does the item stand in front of the opening? Checks the opening's span on
  * its wall against the item footprint and the vertical ranges.
  */
-export function blocksOpening(item: PlacedItem, opening: Opening, doc: ProjectDocument): boolean {
+export function blocksOpening(
+  item: PlacedItem,
+  opening: Opening,
+  doc: ProjectDocument,
+): boolean {
   const wall = wallsOf(doc.room)[opening.wallIndex];
   if (!wall) return false;
   const [ib, it] = verticalRange(item);
@@ -84,7 +106,12 @@ export function validateProject(doc: ProjectDocument): Issue[] {
   }
   for (const item of doc.items) {
     if (!isInsideRoom(item, doc.room.vertices)) {
-      issues.push({ code: "outside_room", severity: "error", message: `«${item.name}» выходит за пределы помещения`, itemIds: [item.id] });
+      issues.push({
+        code: "outside_room",
+        severity: "error",
+        message: `«${item.name}» выходит за пределы помещения`,
+        itemIds: [item.id],
+      });
     }
     for (const o of doc.room.openings) {
       // Utility points are meant to be behind cabinets (sink, oven); only doors and windows block.

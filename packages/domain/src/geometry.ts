@@ -25,9 +25,18 @@ export interface OrientedRect {
 
 export const EPSILON_MM = 0.5;
 
-export const add = (a: Point, b: Point): Point => ({ x: a.x + b.x, y: a.y + b.y });
-export const sub = (a: Point, b: Point): Point => ({ x: a.x - b.x, y: a.y - b.y });
-export const scale = (a: Point, k: number): Point => ({ x: a.x * k, y: a.y * k });
+export const add = (a: Point, b: Point): Point => ({
+  x: a.x + b.x,
+  y: a.y + b.y,
+});
+export const sub = (a: Point, b: Point): Point => ({
+  x: a.x - b.x,
+  y: a.y - b.y,
+});
+export const scale = (a: Point, k: number): Point => ({
+  x: a.x * k,
+  y: a.y * k,
+});
 export const dot = (a: Point, b: Point): number => a.x * b.x + a.y * b.y;
 export const cross = (a: Point, b: Point): number => a.x * b.y - a.y * b.x;
 export const length = (a: Point): number => Math.hypot(a.x, a.y);
@@ -76,7 +85,10 @@ export function worldToLocal(rect: OrientedRect, world: Point): Point {
 
 /** Unit vectors of the rect's local axes in world space. */
 export function axes(rect: OrientedRect): { u: Point; v: Point } {
-  return { u: rotate({ x: 1, y: 0 }, rect.rotation), v: rotate({ x: 0, y: 1 }, rect.rotation) };
+  return {
+    u: rotate({ x: 1, y: 0 }, rect.rotation),
+    v: rotate({ x: 0, y: 1 }, rect.rotation),
+  };
 }
 
 /**
@@ -129,7 +141,9 @@ export function overlapDepth(a: OrientedRect, b: OrientedRect): number {
   for (const axis of candidateAxes) {
     const pa = ca.map((p) => dot(p, axis));
     const pb = cb.map((p) => dot(p, axis));
-    const overlap = Math.min(Math.max(...pa), Math.max(...pb)) - Math.max(Math.min(...pa), Math.min(...pb));
+    const overlap =
+      Math.min(Math.max(...pa), Math.max(...pb)) -
+      Math.max(Math.min(...pa), Math.min(...pb));
     if (overlap <= 0) return 0;
     minOverlap = Math.min(minOverlap, overlap);
   }
@@ -137,7 +151,11 @@ export function overlapDepth(a: OrientedRect, b: OrientedRect): number {
 }
 
 /** True when the rectangles overlap by more than `tolerance` mm (touching is allowed). */
-export function rectsOverlap(a: OrientedRect, b: OrientedRect, tolerance = EPSILON_MM): boolean {
+export function rectsOverlap(
+  a: OrientedRect,
+  b: OrientedRect,
+  tolerance = EPSILON_MM,
+): boolean {
   return overlapDepth(a, b) > tolerance;
 }
 
@@ -157,7 +175,11 @@ export function polygonArea(polygon: readonly Point[]): number {
 }
 
 /** Point-in-polygon (ray casting). Points exactly on an edge count as inside. */
-export function pointInPolygon(p: Point, polygon: readonly Point[], tolerance = EPSILON_MM): boolean {
+export function pointInPolygon(
+  p: Point,
+  polygon: readonly Point[],
+  tolerance = EPSILON_MM,
+): boolean {
   for (let i = 0; i < polygon.length; i++) {
     const a = polygon[i]!;
     const b = polygon[(i + 1) % polygon.length]!;
@@ -167,7 +189,10 @@ export function pointInPolygon(p: Point, polygon: readonly Point[], tolerance = 
   for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
     const a = polygon[i]!;
     const b = polygon[j]!;
-    if (a.y > p.y !== b.y > p.y && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) {
+    if (
+      a.y > p.y !== b.y > p.y &&
+      p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x
+    ) {
       inside = !inside;
     }
   }
@@ -202,7 +227,12 @@ function onSegment(a: Point, b: Point, p: Point): boolean {
 }
 
 /** True when closed segments ab and cd intersect (including touching). */
-export function segmentsIntersect(a: Point, b: Point, c: Point, d: Point): boolean {
+export function segmentsIntersect(
+  a: Point,
+  b: Point,
+  c: Point,
+  d: Point,
+): boolean {
   const o1 = orientation(a, b, c);
   const o2 = orientation(a, b, d);
   const o3 = orientation(c, d, a);
@@ -245,7 +275,11 @@ export function isSimplePolygon(polygon: readonly Point[]): boolean {
  * `polygon` that the ray hits (ignoring hits closer than EPSILON_MM), or null.
  * Used for clearance dimensions from an item to the walls.
  */
-export function rayToPolygon(origin: Point, dir: Point, polygon: readonly Point[]): number | null {
+export function rayToPolygon(
+  origin: Point,
+  dir: Point,
+  polygon: readonly Point[],
+): number | null {
   let best: number | null = null;
   for (let i = 0; i < polygon.length; i++) {
     const a = polygon[i]!;
@@ -256,7 +290,13 @@ export function rayToPolygon(origin: Point, dir: Point, polygon: readonly Point[
     const ao = sub(a, origin);
     const s = cross(ao, e) / denom;
     const u = cross(ao, dir) / denom;
-    if (s > EPSILON_MM && u >= -1e-9 && u <= 1 + 1e-9 && (best === null || s < best)) best = s;
+    if (
+      s > EPSILON_MM &&
+      u >= -1e-9 &&
+      u <= 1 + 1e-9 &&
+      (best === null || s < best)
+    )
+      best = s;
   }
   return best;
 }

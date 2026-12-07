@@ -4,7 +4,11 @@ import type { PlacedItem } from "./project";
 import { rectangleRoom } from "./room";
 
 const room = { vertices: rectangleRoom(3000, 2500) };
-const cab = (id: string, x: number, patch: Partial<PlacedItem> = {}): PlacedItem => ({
+const cab = (
+  id: string,
+  x: number,
+  patch: Partial<PlacedItem> = {},
+): PlacedItem => ({
   id,
   catalogId: null,
   name: id,
@@ -19,7 +23,10 @@ const cab = (id: string, x: number, patch: Partial<PlacedItem> = {}): PlacedItem
   config: null,
   ...patch,
 });
-const bySide = (c: ReturnType<typeof itemClearances>) => Object.fromEntries(c.map((x) => [x.side, [Math.round(x.distance), x.target]]));
+const bySide = (c: ReturnType<typeof itemClearances>) =>
+  Object.fromEntries(
+    c.map((x) => [x.side, [Math.round(x.distance), x.target]]),
+  );
 
 describe("itemClearances", () => {
   it("measures to the walls; the back against the wall is left out", () => {
@@ -39,11 +46,20 @@ describe("itemClearances", () => {
   });
 
   it("ignores cabinets at another height (a wall cabinet above)", () => {
-    const wallCab = cab("w", 1750, { kind: "wall", elevation: 1400, depth: 300, y: 150 });
-    expect(bySide(itemClearances(cab("a", 1000), room, [wallCab])).right).toEqual([1700, "wall"]);
+    const wallCab = cab("w", 1750, {
+      kind: "wall",
+      elevation: 1400,
+      depth: 300,
+      y: 150,
+    });
+    expect(
+      bySide(itemClearances(cab("a", 1000), room, [wallCab])).right,
+    ).toEqual([1700, "wall"]);
   });
 
   it("leaves out sides that touch a neighbour", () => {
-    expect(bySide(itemClearances(cab("a", 1000), room, [cab("b", 1600)])).right).toBeUndefined();
+    expect(
+      bySide(itemClearances(cab("a", 1000), room, [cab("b", 1600)])).right,
+    ).toBeUndefined();
   });
 });
