@@ -82,34 +82,33 @@ function model(c: CatalogueName) {
 
 interface GenericDelegate {
   findMany(args: object): Promise<Record<string, unknown>[]>;
+  findUniqueOrThrow(args: object): Promise<Record<string, unknown>>;
   create(args: object): Promise<Record<string, unknown>>;
-  update(args: object): Promise<Record<string, unknown>>;
+  updateMany(args: object): Promise<{ count: number }>;
 }
 
-export async function listCatalogue(c: CatalogueName) {
-  return model(c).findMany({ orderBy: [{ archived: "asc" }, { name: "asc" }] });
+/** Catalogues belong to a company: entries of other companies are never listed or changed. */
+export async function listCatalogue(companyId: string, c: CatalogueName) {
+  return model(c).findMany({ where: { companyId }, orderBy: [{ archived: "asc" }, { name: "asc" }] });
 }
 
-export async function createCatalogueEntry(c: CatalogueName, input: unknown) {
+export async function createCatalogueEntry(companyId: string, c: CatalogueName, input: unknown) {
   const data = CATALOGUES[c].input.parse(input);
-  return model(c).create({ data });
+  return model(c).create({ data: { ...data, companyId } });
 }
 
 /** Edits an entry or archives it (entries are archived, not deleted, so old projects keep their names). */
-export async function updateCatalogueEntry(c: CatalogueName, id: string, input: unknown) {
+export async function updateCatalogueEntry(companyId: string, c: CatalogueName, id: string, input: unknown) {
   const data = CATALOGUES[c].input.partial().merge(archived.partial()).parse(input);
-  try {
-    return await model(c).update({ where: { id }, data });
-  } catch (e) {
-    if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2025") throw new HttpError(404, "Запись не найдена");
-    throw e;
-  }
+  const result = await model(c).updateMany({ where: { id, companyId }, data });
+  if (result.count === 0) throw new HttpError(404, "Запись не найдена");
+  return model(c).findUniqueOrThrow({ where: { id } });
 }
 
 /** Active catalogue entries in the form the calculation engine needs. */
-export async function getCatalogue(): Promise<Catalogue> {
+export async function getCatalogue(companyId: string): Promise<Catalogue> {
   const client = db();
-  const where = { archived: false };
+  const where = { archived: false, companyId };
   const [materials, edgeBands, hardware] = await Promise.all([
     client.material.findMany({ where, orderBy: { name: "asc" } }),
     client.edgeBand.findMany({ where, orderBy: { name: "asc" } }),
@@ -129,20 +128,18 @@ export async function getCatalogue(): Promise<Catalogue> {
   };
 }
 
-const SETTINGS_ID = "default";
-
-/** Stored production settings (possibly incomplete), or null if never saved. */
-export async function getProductionSettings(): Promise<unknown> {
-  const row = await db().productionSettings.findUnique({ where: { id: SETTINGS_ID } });
+/** Stored production settings of the company (possibly incomplete), or null if never saved. */
+export async function getProductionSettings(companyId: string): Promise<unknown> {
+  const row = await db().productionSettings.findUnique({ where: { companyId } });
   return row?.settings ?? null;
 }
 
 /** Saves complete, valid settings that refer to existing catalogue entries; otherwise 422 with the problems. */
-export async function saveProductionSettings(input: unknown): Promise<ProductionSettings> {
+export async function saveProductionSettings(companyId: string, input: unknown): Promise<ProductionSettings> {
   productionSettingsSchema.parse(input); // field errors first (422 via handle)
-  const { settings, missing } = checkSettings(input, await getCatalogue());
+  const { settings, missing } = checkSettings(input, await getCatalogue(companyId));
   if (!settings) throw new HttpError(422, missing.join("; "));
   const json = settings as unknown as Prisma.InputJsonValue;
-  await db().productionSettings.upsert({ where: { id: SETTINGS_ID }, create: { id: SETTINGS_ID, settings: json }, update: { settings: json } });
+  await db().productionSettings.upsert({ where: { companyId }, create: { companyId, settings: json }, update: { settings: json } });
   return settings;
 }

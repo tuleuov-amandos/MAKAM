@@ -48,8 +48,13 @@ export interface ProjectRecord extends ProjectSummary {
   document: ProjectDocument;
 }
 
-export async function listProjects(): Promise<ProjectSummary[]> {
+/**
+ * Every function takes the company of the signed-in user: a project of
+ * another company is "not found", never shown or changed.
+ */
+export async function listProjects(companyId: string): Promise<ProjectSummary[]> {
   const rows = await db().project.findMany({
+    where: { companyId },
     orderBy: { updatedAt: "desc" },
     select: { id: true, name: true, updatedAt: true },
     take: 200,
@@ -57,16 +62,16 @@ export async function listProjects(): Promise<ProjectSummary[]> {
   return rows.map((r) => ({ ...r, updatedAt: r.updatedAt.toISOString() }));
 }
 
-export async function createProject(name: string, document: ProjectDocument): Promise<ProjectSummary> {
+export async function createProject(companyId: string, name: string, document: ProjectDocument): Promise<ProjectSummary> {
   const row = await db().project.create({
-    data: { name, documentSchemaVersion: PROJECT_SCHEMA_VERSION, document: toJson(document) },
+    data: { companyId, name, documentSchemaVersion: PROJECT_SCHEMA_VERSION, document: toJson(document) },
     select: { id: true, name: true, updatedAt: true },
   });
   return { ...row, updatedAt: row.updatedAt.toISOString() };
 }
 
-export async function getProject(id: string): Promise<ProjectRecord> {
-  const row = await db().project.findUnique({ where: { id } });
+export async function getProject(companyId: string, id: string): Promise<ProjectRecord> {
+  const row = await db().project.findFirst({ where: { id, companyId } });
   if (!row) throw new HttpError(404, "Проект не найден");
   return { id: row.id, name: row.name, updatedAt: row.updatedAt.toISOString(), document: parseDocument(row.document) };
 }
@@ -76,13 +81,13 @@ export async function getProject(id: string): Promise<ProjectRecord> {
  * someone saved in between, the save is refused (409) instead of silently
  * overwriting their work.
  */
-export async function saveProject(id: string, document: ProjectDocument, baseUpdatedAt: string): Promise<ProjectSummary> {
+export async function saveProject(companyId: string, id: string, document: ProjectDocument, baseUpdatedAt: string): Promise<ProjectSummary> {
   const result = await db().project.updateMany({
-    where: { id, updatedAt: new Date(baseUpdatedAt) },
+    where: { id, companyId, updatedAt: new Date(baseUpdatedAt) },
     data: { document: toJson(document), documentSchemaVersion: PROJECT_SCHEMA_VERSION },
   });
   if (result.count === 0) {
-    const exists = await db().project.findUnique({ where: { id }, select: { id: true } });
+    const exists = await db().project.findFirst({ where: { id, companyId }, select: { id: true } });
     if (!exists) throw new HttpError(404, "Проект не найден");
     throw new HttpError(409, "Проект был изменён в другом окне. Обновите страницу, чтобы не потерять изменения.");
   }
@@ -90,24 +95,21 @@ export async function saveProject(id: string, document: ProjectDocument, baseUpd
   return { ...row, updatedAt: row.updatedAt.toISOString() };
 }
 
-export async function renameProject(id: string, name: string): Promise<ProjectSummary> {
-  try {
-    const row = await db().project.update({ where: { id }, data: { name }, select: { id: true, name: true, updatedAt: true } });
-    return { ...row, updatedAt: row.updatedAt.toISOString() };
-  } catch (e) {
-    if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2025") throw new HttpError(404, "Проект не найден");
-    throw e;
-  }
+export async function renameProject(companyId: string, id: string, name: string): Promise<ProjectSummary> {
+  const result = await db().project.updateMany({ where: { id, companyId }, data: { name } });
+  if (result.count === 0) throw new HttpError(404, "Проект не найден");
+  const row = await db().project.findUniqueOrThrow({ where: { id }, select: { id: true, name: true, updatedAt: true } });
+  return { ...row, updatedAt: row.updatedAt.toISOString() };
 }
 
-export async function duplicateProject(id: string): Promise<ProjectSummary> {
-  const source = await getProject(id);
-  return createProject(`${source.name} (копия)`.slice(0, 120), source.document);
+export async function duplicateProject(companyId: string, id: string): Promise<ProjectSummary> {
+  const source = await getProject(companyId, id);
+  return createProject(companyId, `${source.name} (копия)`.slice(0, 120), source.document);
 }
 
 /** Deletes a project and its versions (cascade). */
-export async function deleteProject(id: string): Promise<void> {
-  const result = await db().project.deleteMany({ where: { id } });
+export async function deleteProject(companyId: string, id: string): Promise<void> {
+  const result = await db().project.deleteMany({ where: { id, companyId } });
   if (result.count === 0) throw new HttpError(404, "Проект не найден");
 }
 
@@ -117,8 +119,8 @@ export interface VersionSummary {
   createdAt: string;
 }
 
-export async function listVersions(projectId: string): Promise<VersionSummary[]> {
-  await getProject(projectId);
+export async function listVersions(companyId: string, projectId: string): Promise<VersionSummary[]> {
+  await getProject(companyId, projectId);
   const rows = await db().projectVersion.findMany({
     where: { projectId },
     orderBy: { versionNumber: "desc" },
@@ -129,9 +131,9 @@ export async function listVersions(projectId: string): Promise<VersionSummary[]>
 }
 
 /** Stores the project's current saved document as a new numbered version. */
-export async function createVersion(projectId: string, label: string | null): Promise<VersionSummary> {
+export async function createVersion(companyId: string, projectId: string, label: string | null): Promise<VersionSummary> {
   return db().$transaction(async (tx) => {
-    const project = await tx.project.findUnique({ where: { id: projectId } });
+    const project = await tx.project.findFirst({ where: { id: projectId, companyId } });
     if (!project) throw new HttpError(404, "Проект не найден");
     const last = await tx.projectVersion.findFirst({
       where: { projectId },
@@ -156,14 +158,15 @@ export async function createVersion(projectId: string, label: string | null): Pr
  * Restores a version. The current document is first kept as a version
  * ("Перед восстановлением версии N"), so a restore never loses work.
  */
-export async function restoreVersion(projectId: string, versionNumber: number): Promise<ProjectRecord> {
+export async function restoreVersion(companyId: string, projectId: string, versionNumber: number): Promise<ProjectRecord> {
+  await getProject(companyId, projectId);
   const version = await db().projectVersion.findUnique({ where: { projectId_versionNumber: { projectId, versionNumber } } });
   if (!version) throw new HttpError(404, "Версия не найдена");
   const document = parseDocument(version.document);
-  await createVersion(projectId, `Перед восстановлением версии ${versionNumber}`);
+  await createVersion(companyId, projectId, `Перед восстановлением версии ${versionNumber}`);
   await db().project.update({
     where: { id: projectId },
     data: { document: toJson(document), documentSchemaVersion: PROJECT_SCHEMA_VERSION },
   });
-  return getProject(projectId);
+  return getProject(companyId, projectId);
 }

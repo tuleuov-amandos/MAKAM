@@ -22,8 +22,13 @@ model Project {
   createdAt             DateTime         @default(now())
   updatedAt             DateTime         @updatedAt
   versions              ProjectVersion[]
+  /// Owner company (Этап 5). Null only for rows made before companies existed;
+  /// the first registered company takes them over.
+  companyId             String?
+  company               Company?         @relation(fields: [companyId], references: [id])
 
   @@index([updatedAt])
+  @@index([companyId])
 }
 
 /// An immutable snapshot of a project's document, used for version history and rollback.
@@ -56,19 +61,27 @@ model Material {
   archived    Boolean  @default(false)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
+  companyId   String?
+  company     Company? @relation(fields: [companyId], references: [id])
+
+  @@index([companyId])
 }
 
 /// Edge bands (кромка).
 model EdgeBand {
-  id        String   @id @default(cuid())
-  name      String
+  id               String   @id @default(cuid())
+  name             String
   /// Thickness in tenths of a millimetre (0.4 mm → 4, 2 mm → 20).
   thicknessTenthMm Int
   /// mm
-  width     Int
-  archived  Boolean  @default(false)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  width            Int
+  archived         Boolean  @default(false)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+  companyId        String?
+  company          Company? @relation(fields: [companyId], references: [id])
+
+  @@index([companyId])
 }
 
 /// Hardware: hinges, runners, legs, handles, shelf supports, lift mechanisms…
@@ -82,19 +95,25 @@ model Hardware {
   archived  Boolean  @default(false)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+  companyId String?
+  company   Company? @relation(fields: [companyId], references: [id])
+
+  @@index([companyId])
 }
 
-/// Production settings entered by the technologist; one row with id "default"
-/// until companies arrive (Этап 5). `settings` follows productionSettingsSchema
-/// (packages/calculation-engine).
+/// Production settings entered by the technologist, one row per company.
+/// `settings` follows productionSettingsSchema (packages/calculation-engine).
+/// The row made before companies has id "default"; new rows get a cuid.
 model ProductionSettings {
-  id        String   @id
+  id        String   @id @default(cuid())
   settings  Json
   updatedAt DateTime @updatedAt
+  companyId String?  @unique
+  company   Company? @relation(fields: [companyId], references: [id])
 }
 
 /// A price list (Этап 4): prices in KZT (whole tenge) for catalogue entries and
-/// services, and the markup. One list is active; companies get their own lists in Этап 5.
+/// services, and the markup. Each company has its own lists, one of them active.
 /// `prices` follows priceListSchema (packages/pricing).
 model PriceList {
   id        String   @id @default(cuid())
@@ -103,4 +122,66 @@ model PriceList {
   prices    Json
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+  companyId String?
+  company   Company? @relation(fields: [companyId], references: [id])
+
+  @@index([companyId])
+}
+
+/// Roles (Этап 5): the owner manages users and everything else; the technologist
+/// edits catalogues, production settings, prices and calculation corrections;
+/// the designer works on projects and sees calculations.
+enum Role {
+  OWNER
+  TECHNOLOGIST
+  DESIGNER
+}
+
+/// A furniture company: its users, projects, catalogues, settings and prices.
+model Company {
+  id                 String              @id @default(cuid())
+  name               String
+  createdAt          DateTime            @default(now())
+  users              User[]
+  projects           Project[]
+  materials          Material[]
+  edgeBands          EdgeBand[]
+  hardware           Hardware[]
+  priceLists         PriceList[]
+  productionSettings ProductionSettings?
+}
+
+model User {
+  id           String    @id @default(cuid())
+  companyId    String
+  company      Company   @relation(fields: [companyId], references: [id])
+  /// Lower case.
+  email        String    @unique
+  name         String
+  /// scrypt, see src/lib/password.ts.
+  passwordHash String
+  role         Role
+  /// A deactivated user cannot sign in; their sessions are removed.
+  active       Boolean   @default(true)
+  /// Failed sign-ins in a row and the lock after too many (src/lib/auth.ts).
+  failedLogins Int       @default(0)
+  lockedUntil  DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  sessions     Session[]
+
+  @@index([companyId])
+}
+
+/// A sign-in. The cookie holds a random token; only its SHA-256 is stored here,
+/// so the table alone does not let anyone sign in.
+model Session {
+  /// SHA-256 of the token, hex.
+  id        String   @id
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([userId])
 }
