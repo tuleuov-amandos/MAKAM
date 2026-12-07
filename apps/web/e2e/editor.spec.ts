@@ -40,9 +40,7 @@ test("create a project, place a module, edit, undo, snap, save and reload", asyn
   await page.keyboard.press("Control+Shift+z");
   await expect(page.getByTestId("prop-width")).toHaveValue("800");
 
-  // Screen position of a plan point (mm) after a "fit" of the 3000 × 2500 room
-  // (fitted again: the properties card made the plan narrower).
-  await page.getByRole("button", { name: "Вписать" }).click();
+  // Screen position of a plan point (mm) after the initial "fit" of the 3000 × 2500 room.
   const box = (await canvas.boundingBox())!;
   const scale = Math.min((box.width - 120) / 3200, (box.height - 120) / 2700);
   const screen = (x: number, y: number) => ({
@@ -181,7 +179,7 @@ test("3D view shows the same project and selects cabinets by click", async ({ pa
   // The WebGL scene starts handling pointer events after its first frames;
   // under load that can be later than the canvas appearing, so retry the click.
   await expect(async () => {
-    await page.mouse.click(box.x + 10, box.y + box.height - 10);
+    await page.mouse.click(box.x + 10, box.y + 10);
     await expect(page.getByTestId("cabinet-fields")).toHaveCount(0, { timeout: 1000 });
   }).toPass();
   await expect(async () => {
@@ -367,7 +365,7 @@ test("a cabinet can be dragged in the 3D view", async ({ page, request, isMobile
   const cy = box.y + box.height / 2;
   // Wait until the scene handles pointer events: clicking the pantry selects it.
   await expect(async () => {
-    await page.mouse.click(box.x + 10, box.y + box.height - 10);
+    await page.mouse.click(box.x + 10, box.y + 10);
     await expect(page.getByTestId("cabinet-fields")).toHaveCount(0, { timeout: 1000 });
     await page.mouse.click(cx, cy);
     await expect(page.getByTestId("cabinet-fields")).toHaveCount(1, { timeout: 1000 });

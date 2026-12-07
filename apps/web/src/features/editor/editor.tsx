@@ -437,23 +437,23 @@ export function Editor({ project, production }: { project: EditorProject; produc
           >
             {issues.length > 0 ? `● Проблем: ${issues.length}` : "✓ Проблем нет"}
           </button>
+          {showSelection && (
+            <Card
+              title="Свойства"
+              onClose={() => store.getState().select({ type: "none" })}
+              closeLabel="Снять выбор"
+              className="absolute inset-x-2 bottom-2 z-10 max-h-[40%] overflow-hidden rounded-lg border shadow-lg md:inset-x-auto md:top-12 md:right-2 md:max-h-none md:w-80"
+              testId="selection-card"
+            >
+              <PropertiesPanel store={store} />
+            </Card>
+          )}
           {message && (
             <div className="absolute top-3 left-1/2 -translate-x-1/2 rounded-md border bg-card px-3 py-2 text-sm shadow" role="status">
               {message}
             </div>
           )}
         </main>
-        {showSelection && (
-          <Card
-            title="Свойства"
-            onClose={() => store.getState().select({ type: "none" })}
-            closeLabel="Снять выбор"
-            className="order-3 max-h-[40vh] border-t md:order-4 md:max-h-none md:w-80 md:shrink-0 md:border-t-0 md:border-l"
-            testId="selection-card"
-          >
-            <PropertiesPanel store={store} />
-          </Card>
-        )}
       </div>
     </div>
   );

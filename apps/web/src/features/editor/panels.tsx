@@ -256,6 +256,7 @@ function CabinetFields({ store, item, config }: { store: EditorStore; item: Plac
               })
             }
             testId="prop-blind-side"
+            className="col-span-2"
           />
           {config.blind && (
             <NumberField

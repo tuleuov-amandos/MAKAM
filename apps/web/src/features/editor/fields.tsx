@@ -196,15 +196,17 @@ export function Segmented<T extends string>({
   options,
   onChange,
   testId,
+  className,
 }: {
   label: string;
   value: T;
   options: readonly { value: T; label: string }[];
   onChange: (v: T) => void;
   testId?: string;
+  className?: string;
 }) {
   return (
-    <div className="grid min-w-0 gap-1">
+    <div className={cn("grid min-w-0 gap-1", className)}>
       <span className="text-xs text-muted-foreground">{label}</span>
       <div className="flex flex-wrap gap-1" role="group" aria-label={label} data-testid={testId} data-value={value}>
         {options.map((o) => (
